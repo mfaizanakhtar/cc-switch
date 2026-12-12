@@ -252,6 +252,11 @@ pub fn choose_target(
                         next_reset = min_reset(next_reset, Some(until));
                     }
                 }
+                // A weekly-only plan has no five-hour window. That is "not
+                // applicable", not exhausted, as long as the same snapshot has
+                // a weekly reading proving telemetry succeeded. With no
+                // reading at all it stays a failure and we fail closed.
+                None if snapshot.weekly_used.is_some() => {}
                 None => blocked = true,
             }
         }
@@ -742,6 +747,15 @@ mod tests {
         }
     }
 
+    fn weekly_only(weekly: f64) -> UsageSnapshot {
+        UsageSnapshot {
+            five_hour_used: None,
+            five_hour_reset: None,
+            weekly_used: Some(weekly),
+            weekly_reset: Some(2_000_000),
+        }
+    }
+
     #[test]
     fn picks_highest_priority_eligible_account() {
         let config = config(vec![account("a", 1, 30, 20), account("b", 2, 5, 0)]);
@@ -819,6 +833,69 @@ mod tests {
                 .target
                 .as_deref(),
             Some("b")
+        );
+    }
+
+    #[test]
+    fn weekly_only_account_is_eligible_without_a_five_hour_window() {
+        let config = config(vec![account("a", 1, 30, 20)]);
+        let readings = HashMap::from([("a".to_string(), weekly_only(29.0))]);
+        let mut runtime = RotationRuntime::default();
+        let decision = choose_target(&config, &readings, &mut runtime, 0);
+        assert_eq!(decision.target.as_deref(), Some("a"));
+        assert!(!decision.paused);
+        assert_eq!(
+            runtime
+                .exhausted_until
+                .get("a")
+                .copied()
+                .unwrap_or_default(),
+            ExhaustedUntil::default()
+        );
+    }
+
+    #[test]
+    fn weekly_only_account_is_blocked_by_its_weekly_window() {
+        let config = config(vec![account("a", 1, 30, 20)]);
+        let readings = HashMap::from([("a".to_string(), weekly_only(90.0))]);
+        let mut runtime = RotationRuntime::default();
+        let decision = choose_target(&config, &readings, &mut runtime, 0);
+        assert!(decision.paused);
+        assert!(decision.target.is_none());
+        let exhausted = runtime.exhausted_until.get("a").copied().unwrap();
+        assert_eq!(exhausted.five_hour, None);
+        assert_eq!(exhausted.weekly, Some(2_000_000));
+        assert_eq!(decision.next_reset, Some(2_000_000));
+    }
+
+    #[test]
+    fn missing_five_hour_and_weekly_readings_are_still_blocked() {
+        let config = config(vec![account("a", 1, 30, 20)]);
+        let readings = HashMap::from([("a".to_string(), UsageSnapshot::default())]);
+        let mut runtime = RotationRuntime::default();
+        let decision = choose_target(&config, &readings, &mut runtime, 0);
+        assert!(decision.paused);
+        assert!(decision.target.is_none());
+    }
+
+    #[test]
+    fn five_hour_readings_still_gate_eligibility() {
+        let config = config(vec![account("a", 1, 30, 20)]);
+        let mut runtime = RotationRuntime::default();
+        let below_floor = HashMap::from([("a".to_string(), usage(10.0, 10.0))]);
+        assert_eq!(
+            choose_target(&config, &below_floor, &mut runtime, 0)
+                .target
+                .as_deref(),
+            Some("a")
+        );
+        let at_floor = HashMap::from([("a".to_string(), usage(70.0, 10.0))]);
+        let decision = choose_target(&config, &at_floor, &mut runtime, 0);
+        assert!(decision.paused);
+        assert!(decision.target.is_none());
+        assert_eq!(
+            runtime.exhausted_until.get("a").copied().unwrap().five_hour,
+            Some(1_000_000)
         );
     }
 

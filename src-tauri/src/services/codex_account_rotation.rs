@@ -160,15 +160,21 @@ pub struct RotationRuntime {
 }
 
 /// A successful manual probe keeps an account usable for this long.
+#[cfg_attr(not(unix), allow(dead_code))]
 const PROBE_OVERRIDE_TTL_MS: i64 = 15 * 60 * 1000;
 
+#[cfg_attr(not(unix), allow(dead_code))]
 const PROBE_AVAILABLE: &str = "available";
+#[cfg_attr(not(unix), allow(dead_code))]
 const PROBE_EXHAUSTED: &str = "exhausted";
+#[cfg_attr(not(unix), allow(dead_code))]
 const PROBE_AUTH: &str = "auth";
+#[cfg_attr(not(unix), allow(dead_code))]
 const PROBE_ERROR: &str = "error";
 
 /// Classify one probe response. HTTP 200 is the only success signal; a limit
 /// marker in the body counts as exhausted even when the status is not 429.
+#[cfg_attr(not(unix), allow(dead_code))]
 fn classify_probe(status: u16, body: &str) -> &'static str {
     if status == 200 {
         PROBE_AVAILABLE
@@ -755,9 +761,12 @@ async fn maybe_heartbeat(
     }
 }
 
+#[cfg_attr(not(unix), allow(dead_code))]
 const CODEX_PROBE_URL: &str = "https://chatgpt.com/backend-api/codex/responses";
+#[cfg_attr(not(unix), allow(dead_code))]
 const CODEX_PROBE_TIMEOUT_SECS: u64 = 60;
 
+#[cfg_attr(not(unix), allow(dead_code))]
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RotationProbeReport {
@@ -770,6 +779,7 @@ pub(crate) struct RotationProbeReport {
     pub status: RotationStatus,
 }
 
+#[cfg_attr(not(unix), allow(dead_code))]
 fn probe_detail(status: u16, body: &str) -> String {
     let snippet: String = body.trim().chars().take(240).collect();
     if snippet.is_empty() {
@@ -779,6 +789,7 @@ fn probe_detail(status: u16, body: &str) -> String {
     }
 }
 
+#[cfg_attr(not(unix), allow(dead_code))]
 fn set_status_probe_until(account_id: &str, until: Option<i64>) {
     update_status(|status| {
         if let Some(account) = status
@@ -794,6 +805,7 @@ fn set_status_probe_until(account_id: &str, until: Option<i64>) {
 /// Manual probe: send one minimal real Codex request with this account's token
 /// and turn a successful response into a short-lived rotation override. This is
 /// the only path that creates an override, and it never persists one.
+#[cfg_attr(not(unix), allow(dead_code))]
 pub(crate) async fn probe_account(
     app: &tauri::AppHandle,
     account_id: Option<&str>,

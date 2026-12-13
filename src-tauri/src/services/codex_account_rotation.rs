@@ -11,6 +11,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
+use serde_json::json;
 use tauri::{Emitter, Manager};
 
 use crate::provider::Provider;
@@ -38,6 +39,25 @@ fn status_store() -> &'static Mutex<RotationStatus> {
 
 fn runtime_store() -> &'static Mutex<RotationRuntime> {
     RUNTIME.get_or_init(|| Mutex::new(RotationRuntime::default()))
+}
+
+fn probe_overrides(now: i64) -> HashMap<String, i64> {
+    let mut runtime = runtime_store()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    runtime.probe_overrides.retain(|_, until| now < *until);
+    runtime.probe_overrides.clone()
+}
+
+/// Drops a manual probe override. The proxy calls this when the selected
+/// serving account gets a real HTTP 429 from the Codex upstream.
+pub fn clear_probe_override(account_id: &str) {
+    let mut runtime = runtime_store()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    if runtime.probe_overrides.remove(account_id).is_some() {
+        log::info!("[CodexRotation] probe override cleared for {account_id}");
+    }
 }
 
 /// The stable Codex card whose proxy requests use the rotation pool.
@@ -133,6 +153,54 @@ pub struct ExhaustedUntil {
 pub struct RotationRuntime {
     pub exhausted_until: HashMap<String, ExhaustedUntil>,
     pub reset_confirmations: HashMap<String, ResetConfirmation>,
+    /// Accounts a manual probe proved usable, with the epoch-ms deadline.
+    /// `/wham/usage` can stay at 100 after an OpenAI-side reset, so this is the
+    /// one piece of evidence that outranks a blocked reading. Never persisted.
+    pub probe_overrides: HashMap<String, i64>,
+}
+
+/// A successful manual probe keeps an account usable for this long.
+const PROBE_OVERRIDE_TTL_MS: i64 = 15 * 60 * 1000;
+
+const PROBE_AVAILABLE: &str = "available";
+const PROBE_EXHAUSTED: &str = "exhausted";
+const PROBE_AUTH: &str = "auth";
+const PROBE_ERROR: &str = "error";
+
+/// Classify one probe response. HTTP 200 is the only success signal; a limit
+/// marker in the body counts as exhausted even when the status is not 429.
+fn classify_probe(status: u16, body: &str) -> &'static str {
+    if status == 200 {
+        PROBE_AVAILABLE
+    } else if status == 429 || body.contains("usage_limit_reached") {
+        PROBE_EXHAUSTED
+    } else if status == 401 || status == 403 {
+        PROBE_AUTH
+    } else {
+        PROBE_ERROR
+    }
+}
+
+/// Whether every window this account exposes is below its floor. A weekly-only
+/// plan has no five-hour window, so that is healthy too.
+fn reading_is_above_floors(account: &CodexRotationAccount, snapshot: &UsageSnapshot) -> bool {
+    let five_hour_ok = match snapshot.five_hour_used {
+        Some(used) => {
+            used.is_finite()
+                && (0.0..=100.0).contains(&used)
+                && used < 100.0 - f64::from(account.five_hour_min_remaining)
+        }
+        None => snapshot.weekly_used.is_some(),
+    };
+    let weekly_ok = match snapshot.weekly_used {
+        Some(used) => {
+            used.is_finite()
+                && (0.0..=100.0).contains(&used)
+                && used < 100.0 - f64::from(account.weekly_min_remaining)
+        }
+        None => false,
+    };
+    five_hour_ok && weekly_ok
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -175,7 +243,14 @@ pub fn choose_target(
 ) -> RotationDecision {
     // Reconcile every account before priority selection, including windows that
     // would otherwise be skipped because the five-hour window is blocked.
+    runtime.probe_overrides.retain(|_, until| now < *until);
     for account in &config.accounts {
+        // A fresh healthy reading no longer needs probe evidence.
+        if let Some(snapshot) = usage.get(&account.account_id) {
+            if reading_is_above_floors(account, snapshot) {
+                runtime.probe_overrides.remove(&account.account_id);
+            }
+        }
         let complete = usage.get(&account.account_id).and_then(|snapshot| {
             let five = snapshot.five_hour_used?;
             let weekly = snapshot.weekly_used?;
@@ -222,6 +297,16 @@ pub fn choose_target(
     let mut next_reset: Option<i64> = None;
 
     for account in accounts {
+        // A manual probe sent a real request successfully; that outranks usage
+        // telemetry that may still report the pre-reset window.
+        if runtime.probe_overrides.contains_key(&account.account_id) {
+            return RotationDecision {
+                target: Some(account.account_id.clone()),
+                paused: false,
+                reason: format!("probed available ({})", account.login),
+                next_reset: None,
+            };
+        }
         let Some(snapshot) = usage.get(&account.account_id) else {
             continue;
         };
@@ -351,6 +436,8 @@ pub struct RotationAccountStatus {
     pub eligible: bool,
     pub reauth_required: bool,
     pub provider_id: Option<String>,
+    /// Epoch ms until which a manual probe marks this account usable.
+    pub probed_available_until: Option<i64>,
 }
 
 pub fn spawn(app: tauri::AppHandle) {
@@ -492,6 +579,7 @@ pub(crate) async fn run_once(app: &tauri::AppHandle) -> Result<u64, String> {
             eligible,
             reauth_required,
             provider_id,
+            probed_available_until: None,
         });
         usage.insert(account.account_id.clone(), snapshot);
     }
@@ -517,6 +605,11 @@ pub(crate) async fn run_once(app: &tauri::AppHandle) -> Result<u64, String> {
             decision.reason,
             decision.next_reset
         );
+    }
+
+    let probed = probe_overrides(now_millis());
+    for account in &mut account_statuses {
+        account.probed_available_until = probed.get(&account.account_id).copied();
     }
 
     if config.manual_paused {
@@ -660,6 +753,246 @@ async fn maybe_heartbeat(
             log::warn!("[CodexRotation] heartbeat timed out for {selected}");
         }
     }
+}
+
+const CODEX_PROBE_URL: &str = "https://chatgpt.com/backend-api/codex/responses";
+const CODEX_PROBE_TIMEOUT_SECS: u64 = 60;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RotationProbeReport {
+    pub account_id: String,
+    pub login: String,
+    pub classification: String,
+    pub status_code: Option<u16>,
+    pub detail: Option<String>,
+    pub probed_available_until: Option<i64>,
+    pub status: RotationStatus,
+}
+
+fn probe_detail(status: u16, body: &str) -> String {
+    let snippet: String = body.trim().chars().take(240).collect();
+    if snippet.is_empty() {
+        format!("HTTP {status}")
+    } else {
+        format!("HTTP {status}: {snippet}")
+    }
+}
+
+fn set_status_probe_until(account_id: &str, until: Option<i64>) {
+    update_status(|status| {
+        if let Some(account) = status
+            .accounts
+            .iter_mut()
+            .find(|account| account.account_id == account_id)
+        {
+            account.probed_available_until = until;
+        }
+    });
+}
+
+/// Manual probe: send one minimal real Codex request with this account's token
+/// and turn a successful response into a short-lived rotation override. This is
+/// the only path that creates an override, and it never persists one.
+pub(crate) async fn probe_account(
+    app: &tauri::AppHandle,
+    account_id: Option<&str>,
+) -> Result<RotationProbeReport, String> {
+    let config = crate::settings::get_settings().codex_account_rotation;
+    if config.accounts.is_empty() {
+        return Err("The rotation pool has no accounts".to_string());
+    }
+    let state = app.state::<AppState>();
+    let oauth_status = state.codex_oauth_manager.get_status().await;
+    let oauth_accounts: HashMap<String, (String, bool)> = oauth_status
+        .accounts
+        .into_iter()
+        .map(|account| (account.id, (account.login, account.reauth_required)))
+        .collect();
+    let providers = state
+        .db
+        .get_all_providers("codex")
+        .map_err(|error| format!("读取 Codex 供应商失败: {error}"))?;
+
+    let requested = account_id.map(str::trim).filter(|id| !id.is_empty());
+    let resolved = match requested {
+        Some(id) => {
+            if !config
+                .accounts
+                .iter()
+                .any(|account| account.account_id == id)
+            {
+                return Err("That account is not in the rotation pool".to_string());
+            }
+            id.to_string()
+        }
+        None => selected_account_id()
+            .filter(|id| {
+                config
+                    .accounts
+                    .iter()
+                    .any(|account| &account.account_id == id)
+            })
+            .or_else(|| {
+                let mut candidates: Vec<&CodexRotationAccount> = config
+                    .accounts
+                    .iter()
+                    .filter(|account| {
+                        let reauth = oauth_accounts
+                            .get(&account.account_id)
+                            .map(|(_, reauth)| *reauth)
+                            .unwrap_or(true);
+                        !reauth && exactly_one_provider(&providers, &account.account_id).is_some()
+                    })
+                    .collect();
+                candidates.sort_by(|left, right| {
+                    left.priority
+                        .cmp(&right.priority)
+                        .then_with(|| left.account_id.cmp(&right.account_id))
+                });
+                candidates.first().map(|account| account.account_id.clone())
+            })
+            .ok_or_else(|| "No rotation account is available to probe".to_string())?,
+    };
+
+    let rule = config
+        .accounts
+        .iter()
+        .find(|account| account.account_id == resolved)
+        .ok_or_else(|| "That account is not in the rotation pool".to_string())?;
+    let (login, reauth_required) = oauth_accounts
+        .get(&resolved)
+        .cloned()
+        .unwrap_or_else(|| (rule.login.clone(), true));
+
+    if reauth_required {
+        clear_probe_override(&resolved);
+        set_status_probe_until(&resolved, None);
+        return Ok(RotationProbeReport {
+            account_id: resolved,
+            login,
+            classification: PROBE_AUTH.to_string(),
+            status_code: None,
+            detail: Some("account requires re-authentication; probe skipped".to_string()),
+            probed_available_until: None,
+            status: status(),
+        });
+    }
+
+    let token = match state
+        .codex_oauth_manager
+        .get_valid_token_for_account(&resolved)
+        .await
+    {
+        Ok(token) => token,
+        Err(error) => {
+            clear_probe_override(&resolved);
+            set_status_probe_until(&resolved, None);
+            return Ok(RotationProbeReport {
+                account_id: resolved,
+                login,
+                classification: PROBE_ERROR.to_string(),
+                status_code: None,
+                detail: Some(format!("Codex OAuth token unavailable: {error}")),
+                probed_available_until: None,
+                status: status(),
+            });
+        }
+    };
+    let workspace = match state
+        .codex_oauth_manager
+        .chatgpt_account_id_for_account(&resolved)
+        .await
+    {
+        Ok(workspace) => workspace,
+        Err(error) => {
+            clear_probe_override(&resolved);
+            set_status_probe_until(&resolved, None);
+            return Ok(RotationProbeReport {
+                account_id: resolved,
+                login,
+                classification: PROBE_ERROR.to_string(),
+                status_code: None,
+                detail: Some(format!("ChatGPT workspace unavailable: {error}")),
+                probed_available_until: None,
+                status: status(),
+            });
+        }
+    };
+
+    let response = crate::proxy::http_client::get()
+        .post(CODEX_PROBE_URL)
+        .header("Content-Type", "application/json")
+        .header("Authorization", format!("Bearer {token}"))
+        .header("ChatGPT-Account-Id", workspace)
+        .header("User-Agent", "codex-cli")
+        .header("Accept", "text/event-stream")
+        .timeout(Duration::from_secs(CODEX_PROBE_TIMEOUT_SECS))
+        .json(&json!({
+            "model": "gpt-6.2-sol",
+            "input": "Reply with exactly OK",
+            "max_output_tokens": 16,
+            "stream": true,
+            "store": false
+        }))
+        .send()
+        .await;
+
+    let response = match response {
+        Ok(response) => response,
+        Err(error) => {
+            clear_probe_override(&resolved);
+            set_status_probe_until(&resolved, None);
+            return Ok(RotationProbeReport {
+                account_id: resolved,
+                login,
+                classification: PROBE_ERROR.to_string(),
+                status_code: None,
+                detail: Some(format!("probe request failed: {error}")),
+                probed_available_until: None,
+                status: status(),
+            });
+        }
+    };
+
+    let status_code = response.status().as_u16();
+    let body = if status_code == 200 {
+        String::new()
+    } else {
+        response.text().await.unwrap_or_default()
+    };
+    let classification = classify_probe(status_code, &body);
+    let until = if classification == PROBE_AVAILABLE {
+        Some(now_millis().saturating_add(PROBE_OVERRIDE_TTL_MS))
+    } else {
+        None
+    };
+    match until {
+        Some(until) => {
+            let mut runtime = runtime_store()
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            runtime.probe_overrides.insert(resolved.clone(), until);
+        }
+        None => clear_probe_override(&resolved),
+    }
+    log::info!("[CodexRotation] probe {resolved}: {classification} (HTTP {status_code})");
+
+    // Refresh selection and status immediately so the next request can use the
+    // probe result. Manual pause still wins inside run_once.
+    let _ = run_once(app).await;
+    let probed_available_until = probe_overrides(now_millis()).get(&resolved).copied();
+    set_status_probe_until(&resolved, probed_available_until);
+
+    Ok(RotationProbeReport {
+        account_id: resolved,
+        login,
+        classification: classification.to_string(),
+        status_code: Some(status_code),
+        detail: (status_code != 200).then(|| probe_detail(status_code, &body)),
+        probed_available_until,
+        status: status(),
+    })
 }
 
 fn emit_status(app: &tauri::AppHandle) {
@@ -979,5 +1312,57 @@ mod tests {
                 .as_deref(),
             Some("a")
         );
+    }
+
+    #[test]
+    fn valid_probe_override_selects_a_blocked_account() {
+        let config = config(vec![account("a", 1, 5, 5), account("b", 2, 5, 5)]);
+        let readings = HashMap::from([
+            ("a".to_string(), usage(100.0, 100.0)),
+            ("b".to_string(), usage(100.0, 100.0)),
+        ]);
+        let mut runtime = RotationRuntime::default();
+        runtime.probe_overrides.insert("a".to_string(), 60_000);
+        let decision = choose_target(&config, &readings, &mut runtime, 0);
+        assert_eq!(decision.target.as_deref(), Some("a"));
+        assert!(!decision.paused);
+        assert!(decision.reason.contains("probed available"));
+    }
+
+    #[test]
+    fn expired_probe_override_is_ignored_and_removed() {
+        let config = config(vec![account("a", 1, 5, 5)]);
+        let readings = HashMap::from([("a".to_string(), usage(100.0, 100.0))]);
+        let mut runtime = RotationRuntime::default();
+        runtime.probe_overrides.insert("a".to_string(), 1_000);
+        let decision = choose_target(&config, &readings, &mut runtime, 2_000);
+        assert!(decision.paused);
+        assert!(decision.target.is_none());
+        assert!(!runtime.probe_overrides.contains_key("a"));
+    }
+
+    #[test]
+    fn healthy_reading_clears_a_probe_override() {
+        let config = config(vec![account("a", 1, 5, 5)]);
+        let readings = HashMap::from([("a".to_string(), usage(10.0, 10.0))]);
+        let mut runtime = RotationRuntime::default();
+        runtime.probe_overrides.insert("a".to_string(), 60_000);
+        let decision = choose_target(&config, &readings, &mut runtime, 0);
+        assert_eq!(decision.target.as_deref(), Some("a"));
+        assert!(!decision.reason.contains("probed available"));
+        assert!(runtime.probe_overrides.is_empty());
+    }
+
+    #[test]
+    fn probe_classification_matches_http_and_limit_markers() {
+        assert_eq!(classify_probe(200, ""), PROBE_AVAILABLE);
+        assert_eq!(classify_probe(429, ""), PROBE_EXHAUSTED);
+        assert_eq!(
+            classify_probe(400, r#"{"error":{"code":"usage_limit_reached"}}"#),
+            PROBE_EXHAUSTED
+        );
+        assert_eq!(classify_probe(401, ""), PROBE_AUTH);
+        assert_eq!(classify_probe(403, ""), PROBE_AUTH);
+        assert_eq!(classify_probe(500, ""), PROBE_ERROR);
     }
 }

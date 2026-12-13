@@ -1140,6 +1140,7 @@ export interface CodexRotationAccountStatus {
   eligible: boolean;
   reauthRequired: boolean;
   providerId: string | null;
+  probedAvailableUntil: number | null;
 }
 
 export interface CodexRotationStatus {

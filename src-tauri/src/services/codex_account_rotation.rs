@@ -930,7 +930,11 @@ pub(crate) async fn probe_account(
         .timeout(Duration::from_secs(CODEX_PROBE_TIMEOUT_SECS))
         .json(&json!({
             "model": "gpt-6.2-sol",
-            "input": "Reply with exactly OK",
+            // The Codex backend requires the Responses list form, not a bare string.
+            "input": [{
+                "role": "user",
+                "content": [{"type": "input_text", "text": "Reply with exactly OK"}]
+            }],
             "max_output_tokens": 16,
             "stream": true,
             "store": false

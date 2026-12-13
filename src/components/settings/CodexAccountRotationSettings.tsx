@@ -455,6 +455,12 @@ export function CodexAccountRotationSettings({
                         5h reset {formatTime(live?.fiveHourReset)} · weekly
                         reset {formatTime(live?.weeklyReset)}
                       </div>
+                      {live?.probedAvailableUntil ? (
+                        <div className="mt-1 text-caption text-fg-2">
+                          Probed available until{" "}
+                          {formatTime(live.probedAvailableUntil)}
+                        </div>
+                      ) : null}
                     </div>
                   );
                 })

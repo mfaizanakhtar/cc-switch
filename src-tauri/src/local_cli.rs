@@ -140,6 +140,22 @@ fn response(app: &tauri::AppHandle, request: &Value) -> Result<Value, String> {
             );
             Ok(json!({"status": crate::services::codex_account_rotation::status()}))
         }
+        Some("rotation-probe") => {
+            let id = match request.get("id") {
+                Some(value) => Some(
+                    value
+                        .as_str()
+                        .map(str::trim)
+                        .filter(|id| !id.is_empty() && id.len() <= 128)
+                        .ok_or_else(|| "A rotation account ID is required".to_string())?,
+                ),
+                None => None,
+            };
+            let report = tauri::async_runtime::block_on(
+                crate::services::codex_account_rotation::probe_account(app, id),
+            )?;
+            serde_json::to_value(report).map_err(|error| error.to_string())
+        }
         Some("rotation-pause") | Some("rotation-resume") => {
             let paused = request.get("op").and_then(Value::as_str) == Some("rotation-pause");
             let mut settings = crate::settings::get_settings();
@@ -218,26 +234,31 @@ pub fn start(app: tauri::AppHandle) {
     });
 }
 
-pub fn run(args: &[String]) -> i32 {
-    let request = match args {
+fn request_for(args: &[String]) -> Option<Value> {
+    match args {
         [command]
             if command == "accounts"
                 || command == "providers"
                 || command == "limits"
                 || command == "rotation-status"
+                || command == "rotation-probe"
                 || command == "rotation-pause"
                 || command == "rotation-resume" =>
         {
-            json!({"op": command})
+            Some(json!({"op": command}))
         }
-        [command, id] if command == "use" => json!({"op": "use", "id": id}),
-        [command, id] if command == "rotation-select" => {
-            json!({"op": "rotation-select", "id": id})
+        [command, id] if command == "use" => Some(json!({"op": "use", "id": id})),
+        [command, id] if command == "rotation-select" || command == "rotation-probe" => {
+            Some(json!({"op": command, "id": id}))
         }
-        _ => {
-            eprintln!("Usage: cc-switch codex-cli accounts|providers|limits|use <provider-id>|rotation-status|rotation-select <account-id>|rotation-pause|rotation-resume");
-            return 2;
-        }
+        _ => None,
+    }
+}
+
+pub fn run(args: &[String]) -> i32 {
+    let Some(request) = request_for(args) else {
+        eprintln!("Usage: cc-switch codex-cli accounts|providers|limits|use <provider-id>|rotation-status|rotation-probe [account-id]|rotation-select <account-id>|rotation-pause|rotation-resume");
+        return 2;
     };
     let mut stream = match UnixStream::connect(socket_path()) {
         Ok(stream) => stream,
@@ -272,5 +293,30 @@ pub fn run(args: &[String]) -> i32 {
                 .unwrap_or("CC Switch command failed")
         );
         1
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rotation_probe_arguments_map_to_socket_requests() {
+        assert_eq!(
+            request_for(&["rotation-probe".to_string()]),
+            Some(json!({"op": "rotation-probe"}))
+        );
+        assert_eq!(
+            request_for(&["rotation-probe".to_string(), "account-1".to_string()]),
+            Some(json!({"op": "rotation-probe", "id": "account-1"}))
+        );
+        assert_eq!(
+            request_for(&[
+                "rotation-probe".to_string(),
+                "account-1".to_string(),
+                "extra".to_string()
+            ]),
+            None
+        );
     }
 }

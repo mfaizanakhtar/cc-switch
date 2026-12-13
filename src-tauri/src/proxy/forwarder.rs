@@ -2948,6 +2948,16 @@ impl RequestForwarder {
         // 检查响应状态
         let status = response.status();
 
+        // A real upstream 429 disproves a manual availability probe immediately.
+        if status == http::StatusCode::TOO_MANY_REQUESTS && rotation_active {
+            if let Some(account_id) = rotation_selected.as_deref() {
+                log::info!(
+                    "[CodexRotation] upstream 429 for {account_id}; clearing probe override"
+                );
+                crate::services::codex_account_rotation::clear_probe_override(account_id);
+            }
+        }
+
         if status.is_success() {
             let mut response = self
                 .prepare_success_response_for_failover(response, request_is_streaming)

@@ -766,6 +766,7 @@ const CODEX_PROBE_URL: &str = "https://chatgpt.com/backend-api/codex/responses";
 #[cfg_attr(not(unix), allow(dead_code))]
 const CODEX_PROBE_TIMEOUT_SECS: u64 = 60;
 
+#[cfg_attr(not(unix), allow(dead_code))]
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RotationProbeReport {

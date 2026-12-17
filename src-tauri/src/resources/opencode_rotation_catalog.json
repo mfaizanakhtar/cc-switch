@@ -8,7 +8,8 @@
     "cmdMonthlyUsd": 100,
     "mode": "auto",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1000000
   },
   {
     "alias": "deepseek-v4.1-flash-fast",
@@ -19,7 +20,8 @@
     "cmdMonthlyUsd": 45,
     "mode": "auto",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1000000
   },
   {
     "alias": "deepseek-v4-pro",
@@ -30,7 +32,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "auto",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1000000
   },
   {
     "alias": "glm-5.3",
@@ -41,7 +44,8 @@
     "cmdMonthlyUsd": 60,
     "mode": "auto",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1000000
   },
   {
     "alias": "glm-5.3-flash",
@@ -52,7 +56,8 @@
     "cmdMonthlyUsd": 100,
     "mode": "auto",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1000000
   },
   {
     "alias": "glm-5.4",
@@ -63,7 +68,8 @@
     "cmdMonthlyUsd": 15,
     "mode": "auto",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1000000
   },
   {
     "alias": "kimi-k3",
@@ -74,7 +80,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "auto",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1000000
   },
   {
     "alias": "kimi-k3.1-pro",
@@ -85,7 +92,8 @@
     "cmdMonthlyUsd": 60,
     "mode": "auto",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1048576
   },
   {
     "alias": "minimax-m3",
@@ -96,7 +104,8 @@
     "cmdMonthlyUsd": 47,
     "mode": "auto",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1000000
   },
   {
     "alias": "minimax-m3.1-flash",
@@ -107,7 +116,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "auto",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1000000
   },
   {
     "alias": "minimax-m4",
@@ -118,7 +128,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "auto",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1000000
   },
   {
     "alias": "mimo-v2.6-flash",
@@ -129,7 +140,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "auto",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1048576
   },
   {
     "alias": "mimo-v2.6-pro",
@@ -140,7 +152,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "auto",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1048576
   },
   {
     "alias": "hy4",
@@ -151,7 +164,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "auto",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1024000
   },
   {
     "alias": "hy4-flash",
@@ -162,7 +176,8 @@
     "cmdMonthlyUsd": 15,
     "mode": "auto",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1024000
   },
   {
     "alias": "step-5",
@@ -173,7 +188,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "auto",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1000000
   },
   {
     "alias": "qwen3.7-plus",
@@ -184,7 +200,8 @@
     "cmdMonthlyUsd": 33,
     "mode": "auto",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1000000
   },
   {
     "alias": "qwen3.8-flash",
@@ -195,7 +212,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "auto",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1000000
   },
   {
     "alias": "qwen3.8-max",
@@ -206,7 +224,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "auto",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1000000
   },
   {
     "alias": "qwen4-max",
@@ -217,7 +236,8 @@
     "cmdMonthlyUsd": 15,
     "mode": "auto",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1000000
   },
   {
     "alias": "gpt-5.6-luna",
@@ -228,7 +248,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "auto",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1050000
   },
   {
     "alias": "gpt-6-luna",
@@ -239,7 +260,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "auto",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1050000
   },
   {
     "alias": "grok-4.7",
@@ -250,7 +272,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "auto",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 500000
   },
   {
     "alias": "muse-ember-1.1",
@@ -261,7 +284,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "auto",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1048576
   },
   {
     "alias": "deepseek-v4-flash-fast-cmd",
@@ -272,7 +296,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1000000
   },
   {
     "alias": "deepseek-v4-flash-latest-cmd",
@@ -283,7 +308,8 @@
     "cmdMonthlyUsd": 60,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1000000
   },
   {
     "alias": "deepseek-v4-flash-vision-exp-cmd",
@@ -294,7 +320,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1000000
   },
   {
     "alias": "deepseek-v4.1-flash-ultrafast-cmd",
@@ -305,7 +332,8 @@
     "cmdMonthlyUsd": 10,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1048576
   },
   {
     "alias": "ergo-1.0-cmd",
@@ -316,7 +344,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1048576
   },
   {
     "alias": "gemini-3.7-flash-cmd",
@@ -327,7 +356,8 @@
     "cmdMonthlyUsd": 40,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1048576
   },
   {
     "alias": "gemini-3.8-flash-cmd",
@@ -338,7 +368,8 @@
     "cmdMonthlyUsd": 40,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1000000
   },
   {
     "alias": "glm-5.2-cmd",
@@ -349,7 +380,8 @@
     "cmdMonthlyUsd": 70,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1000000
   },
   {
     "alias": "glm-5.2-fast-cmd",
@@ -360,7 +392,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1000000
   },
   {
     "alias": "glm-5.3-flashx-cmd",
@@ -371,7 +404,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1000000
   },
   {
     "alias": "gpt-5.6-sol-cmd",
@@ -382,7 +416,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1050000
   },
   {
     "alias": "grok-4.5-cmd",
@@ -393,7 +428,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 500000
   },
   {
     "alias": "grok-4.6-cmd",
@@ -404,7 +440,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 500000
   },
   {
     "alias": "inkling-2-mini-cmd",
@@ -415,7 +452,8 @@
     "cmdMonthlyUsd": 15,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1048576
   },
   {
     "alias": "inkling-2-small-cmd",
@@ -426,7 +464,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1000000
   },
   {
     "alias": "inkling-cmd",
@@ -437,7 +476,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 256000
   },
   {
     "alias": "inkling-small-cmd",
@@ -448,7 +488,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1000000
   },
   {
     "alias": "kimi-k2.7-code-cmd",
@@ -459,7 +500,8 @@
     "cmdMonthlyUsd": 60,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 256000
   },
   {
     "alias": "kimi-k2.7-code-highspeed-cmd",
@@ -470,7 +512,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 262000
   },
   {
     "alias": "ling-3.1-flash-1019-cmd",
@@ -481,7 +524,8 @@
     "cmdMonthlyUsd": 100,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1000000
   },
   {
     "alias": "ling-3.1-flash-cmd",
@@ -492,7 +536,8 @@
     "cmdMonthlyUsd": 100,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 262144
   },
   {
     "alias": "longcat-2.0-cmd",
@@ -503,7 +548,8 @@
     "cmdMonthlyUsd": 50,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1048576
   },
   {
     "alias": "mimo-v2.6-pro-ultraspeed-cmd",
@@ -514,7 +560,8 @@
     "cmdMonthlyUsd": 10,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1048576
   },
   {
     "alias": "mistral-large-4-cmd",
@@ -525,7 +572,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 524288
   },
   {
     "alias": "muse-ember-cmd",
@@ -536,7 +584,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1048576
   },
   {
     "alias": "muse-spark-1.2-cmd",
@@ -547,7 +596,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1048576
   },
   {
     "alias": "muse-spark-1.3-cmd",
@@ -558,7 +608,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1048576
   },
   {
     "alias": "muse-spark-open-cmd",
@@ -569,7 +620,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1048576
   },
   {
     "alias": "nemotron-3-ultra-cmd",
@@ -580,7 +632,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1000000
   },
   {
     "alias": "nemotron-3.5-super-vl-cmd",
@@ -591,7 +644,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 262144
   },
   {
     "alias": "ornith-1.5-122b-cmd",
@@ -602,7 +656,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 262144
   },
   {
     "alias": "qwen-3.6-plus-cmd",
@@ -613,7 +668,8 @@
     "cmdMonthlyUsd": 33,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 200000
   },
   {
     "alias": "qwen-3.7-max-cmd",
@@ -624,7 +680,8 @@
     "cmdMonthlyUsd": 33,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1000000
   },
   {
     "alias": "qwen-3.8-27b-cmd",
@@ -635,7 +692,8 @@
     "cmdMonthlyUsd": 15,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 262144
   },
   {
     "alias": "qwen-3.8-max-0902-cmd",
@@ -646,7 +704,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1000000
   },
   {
     "alias": "qwen-3.8-max-prime-cmd",
@@ -657,7 +716,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1000000
   },
   {
     "alias": "qwen-3.8-omni-flash-cmd",
@@ -668,7 +728,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1000000
   },
   {
     "alias": "step-3.5-flash-cmd",
@@ -679,7 +740,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 262144
   },
   {
     "alias": "step-3.7-flash-cmd",
@@ -690,7 +752,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 256000
   },
   {
     "alias": "subq-savant-1.4-cmd",
@@ -701,7 +764,8 @@
     "cmdMonthlyUsd": 15,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 4194304
   },
   {
     "alias": "tencent-hy3-cmd",
@@ -712,7 +776,8 @@
     "cmdMonthlyUsd": 70,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 262144
   },
   {
     "alias": "tencent-hy4-preview-cmd",
@@ -723,7 +788,8 @@
     "cmdMonthlyUsd": 20,
     "mode": "cmd-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1048576
   },
   {
     "alias": "claude-haiku-5-5-go",
@@ -734,7 +800,8 @@
     "cmdMonthlyUsd": null,
     "mode": "go-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1000000
   },
   {
     "alias": "gemini-4-argon-go",
@@ -745,7 +812,8 @@
     "cmdMonthlyUsd": null,
     "mode": "go-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1048576
   },
   {
     "alias": "longcat-2.5-go",
@@ -756,6 +824,7 @@
     "cmdMonthlyUsd": null,
     "mode": "go-only",
     "visible": true,
-    "builtin": true
+    "builtin": true,
+    "contextLimit": 1000000
   }
 ]

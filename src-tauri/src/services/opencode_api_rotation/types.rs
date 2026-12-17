@@ -231,6 +231,10 @@ pub struct ModelRouteConfig {
     pub go_monthly_usd: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cmd_monthly_usd: Option<f64>,
+    /// Context window (tokens) sent to OpenCode as the model limit. Shared
+    /// aliases use the smaller of the provider values so auto-routing stays safe.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_limit: Option<u64>,
     #[serde(default)]
     pub mode: RouteMode,
     #[serde(default = "default_true")]
@@ -301,6 +305,14 @@ impl ModelRouteConfig {
                 "Command Code-only model '{}' must use mode 'cmd-only'",
                 self.alias
             ));
+        }
+        if let Some(context_limit) = self.context_limit {
+            if context_limit == 0 {
+                return Err(format!(
+                    "Model '{}' context limit must be greater than zero",
+                    self.alias
+                ));
+            }
         }
         for (name, value) in [
             ("OpenCode Go", self.go_monthly_usd),

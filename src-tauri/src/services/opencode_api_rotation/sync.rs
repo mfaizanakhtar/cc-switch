@@ -4,6 +4,7 @@ use super::types::RotationConfig;
 
 pub const ROLLING_PROVIDER_ID: &str = "cc-switch-rolling";
 pub const ROLLING_PROVIDER_PLACEHOLDER_KEY: &str = "cc-switch-local";
+pub const ROLLING_DEFAULT_OUTPUT_LIMIT: u64 = 32_000;
 
 pub fn proxy_base_url(port: u16) -> String {
     format!("http://127.0.0.1:{port}/rolling/v1")
@@ -26,13 +27,17 @@ pub fn build_provider_config(config: &RotationConfig, port: u16) -> Result<Value
         {
             continue;
         }
-        models.insert(
-            model.alias.clone(),
-            json!({
-                "name": model.display_name,
-                "reasoning": true
-            }),
-        );
+        let mut entry = json!({
+            "name": model.display_name,
+            "reasoning": true
+        });
+        if let Some(context) = model.context_limit {
+            entry["limit"] = json!({
+                "context": context,
+                "output": ROLLING_DEFAULT_OUTPUT_LIMIT
+            });
+        }
+        models.insert(model.alias.clone(), entry);
     }
     if models.is_empty() {
         return Err("No visible models to sync to OpenCode".to_string());
@@ -81,6 +86,14 @@ mod tests {
         assert_eq!(value["options"]["setCacheKey"], true);
         assert_eq!(value["models"]["glm-5.3"]["name"], "GLM-5.3");
         assert_eq!(value["models"]["glm-5.3"]["reasoning"], true);
+        assert_eq!(
+            value["models"]["deepseek-v4.1-flash"]["limit"],
+            json!({"context": 1_000_000, "output": 32_000})
+        );
+        assert_eq!(
+            value["models"]["grok-4.7"]["limit"],
+            json!({"context": 500_000, "output": 32_000})
+        );
         assert_eq!(
             value["models"]["glm-5.2-cmd"]["name"],
             "GLM-5.2 (Command Code only)"

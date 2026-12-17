@@ -70,9 +70,18 @@ impl RotationStore {
         };
 
         // Reconcile newly added built-in aliases into existing local configs
-        // without overwriting any owner edits to existing rows.
+        // without overwriting any owner edits to existing rows. Backfill new
+        // built-in metadata such as context limits when an existing row lacks it.
         for builtin in builtin_models() {
-            if !config.models.iter().any(|model| model.alias == builtin.alias) {
+            if let Some(existing) = config
+                .models
+                .iter_mut()
+                .find(|model| model.alias == builtin.alias)
+            {
+                if existing.context_limit.is_none() {
+                    existing.context_limit = builtin.context_limit;
+                }
+            } else {
                 config.models.push(builtin);
             }
         }
@@ -165,7 +174,24 @@ mod tests {
         assert_eq!(glm.cmd_model_id.as_deref(), Some("zai-org/GLM-5.3"));
         assert_eq!(glm.go_monthly_usd, Some(200.0));
         assert_eq!(glm.cmd_monthly_usd, Some(60.0));
+        assert_eq!(glm.context_limit, Some(1_000_000));
         assert!(glm.visible && glm.builtin);
+        assert_eq!(
+            config.model("deepseek-v4.1-flash").unwrap().context_limit,
+            Some(1_000_000)
+        );
+        assert_eq!(
+            config.model("grok-4.7").unwrap().context_limit,
+            Some(500_000)
+        );
+        assert_eq!(
+            config.model("qwen-3.6-plus-cmd").unwrap().context_limit,
+            Some(200_000)
+        );
+        assert!(config
+            .models
+            .iter()
+            .all(|model| model.context_limit.is_some_and(|limit| limit > 0)));
 
         let glm_only = config.model("glm-5.2-cmd").expect("cmd-only GLM row");
         assert_eq!(glm_only.mode, RouteMode::CmdOnly);
@@ -226,6 +252,8 @@ mod tests {
         let glm = config.model_mut("glm-5.3").unwrap();
         glm.go_monthly_usd = Some(250.0);
         glm.mode = RouteMode::GoFirst;
+        glm.context_limit = None;
+        config.model_mut("glm-5.4").unwrap().context_limit = Some(900_000);
         config.models.retain(|model| model.alias != "step-5");
         store.save_config(&config).unwrap();
 
@@ -234,6 +262,11 @@ mod tests {
         let loaded_glm = loaded.model("glm-5.3").unwrap();
         assert_eq!(loaded_glm.go_monthly_usd, Some(250.0));
         assert_eq!(loaded_glm.mode, RouteMode::GoFirst);
+        assert_eq!(loaded_glm.context_limit, Some(1_000_000));
+        assert_eq!(
+            loaded.model("glm-5.4").unwrap().context_limit,
+            Some(900_000)
+        );
         let reconciled = loaded.model("step-5").expect("missing built-in re-added");
         assert!(reconciled.builtin);
         assert_eq!(reconciled.mode, RouteMode::Auto);

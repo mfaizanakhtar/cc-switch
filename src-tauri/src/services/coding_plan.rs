@@ -900,13 +900,22 @@ async fn query_opencode_go(api_key: &str) -> Result<SubscriptionQuota, String> {
 
     // 用量端点只认 `Authorization: Bearer`——与推理侧 /messages 只认
     // x-api-key 正好相反，不能互换。
-    let resp = client
-        .get("https://opencode.ai/zen/go/v1/usage")
+    let mut resp = client
+        .get("https://opencode.ai/inference/go/v1/usage")
         .header("Authorization", format!("Bearer {api_key}"))
         .header("Accept", "application/json")
         .timeout(std::time::Duration::from_secs(15))
         .send()
         .await;
+    if matches!(&resp, Ok(r) if r.status() == reqwest::StatusCode::NOT_FOUND) {
+        resp = client
+            .get("https://opencode.ai/zen/go/v1/usage")
+            .header("Authorization", format!("Bearer {api_key}"))
+            .header("Accept", "application/json")
+            .timeout(std::time::Duration::from_secs(15))
+            .send()
+            .await;
+    }
 
     let resp = match resp {
         Ok(r) => r,

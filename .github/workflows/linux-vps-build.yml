@@ -40,9 +40,9 @@ jobs:
       - name: Test pure rotation policy
         run: python3 scripts/test-rotation-policy.py
       - name: Test OpenCode API rotation service
-        run: cargo test --manifest-path src-tauri/Cargo.toml --release --lib services::opencode_api_rotation::
+        run: 'cargo test --manifest-path src-tauri/Cargo.toml --release --lib services::opencode_api_rotation'
       - name: Test OpenCode API rotation proxy
-        run: cargo test --manifest-path src-tauri/Cargo.toml --release --lib proxy::opencode_rotation::
+        run: 'cargo test --manifest-path src-tauri/Cargo.toml --release --lib proxy::opencode_rotation'
       - name: Build frontend
         run: pnpm build:renderer
       - name: Test integrated rotation module

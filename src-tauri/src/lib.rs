@@ -1354,6 +1354,7 @@ pub fn run() {
             }
 
             crate::services::codex_account_rotation::spawn(app.handle().clone());
+            crate::services::opencode_api_rotation::spawn();
 
             // 初始化 xAI OAuthManager (Grok API 反代)
             {
@@ -1667,6 +1668,22 @@ pub fn run() {
             commands::set_codex_rotation_paused,
             commands::set_codex_rotation_serving_account,
             commands::set_codex_rotation_anchor,
+            commands::get_opencode_rotation_status,
+            commands::opencode_rotation_set_enabled,
+            commands::opencode_rotation_set_paused,
+            commands::opencode_rotation_check_now,
+            commands::opencode_rotation_set_key,
+            commands::opencode_rotation_clear_key,
+            commands::opencode_rotation_test_key,
+            commands::opencode_rotation_set_floor,
+            commands::opencode_rotation_set_provider_order,
+            commands::opencode_rotation_set_model_mode,
+            commands::opencode_rotation_set_model_visible,
+            commands::opencode_rotation_set_model_volume,
+            commands::opencode_rotation_reset_model_volume,
+            commands::opencode_rotation_update_model,
+            commands::opencode_rotation_sync_opencode,
+            commands::opencode_rotation_remove_opencode,
             commands::get_xai_oauth_models,
             commands::get_xai_oauth_quota,
             commands::get_coding_plan_quota,

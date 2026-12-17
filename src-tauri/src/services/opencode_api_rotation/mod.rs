@@ -214,6 +214,12 @@ pub async fn check_now() -> Result<RotationStatus, String> {
     status()
 }
 
+pub async fn check_provider(provider: &str) -> Result<RotationStatus, String> {
+    let provider = ProviderId::parse(provider)?;
+    refresh_provider_quota(provider).await?;
+    status()
+}
+
 pub fn provider_api_key(provider: ProviderId) -> Result<String, String> {
     let key = with_manager(|manager| Ok(manager.secret_key(provider)))?;
     if key.trim().is_empty() {

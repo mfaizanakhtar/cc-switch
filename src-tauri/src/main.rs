@@ -8,6 +8,9 @@ fn main() {
         if args.first().is_some_and(|arg| arg == "codex-cli") {
             std::process::exit(cc_switch_lib::local_cli::run(&args[1..]));
         }
+        if args.first().is_some_and(|arg| arg == "api-rotation") {
+            std::process::exit(cc_switch_lib::local_cli::run_api_rotation(&args[1..]));
+        }
     }
     // 在 Linux 上设置 WebKit 环境变量以解决 DMA-BUF 渲染问题
     // 某些 Linux 系统（如 Debian 13.2、Nvidia GPU）上 WebKitGTK 的 DMA-BUF 渲染器可能导致白屏/黑屏

@@ -7,9 +7,8 @@ pub mod store;
 pub mod sync;
 pub mod types;
 
-pub use manager::{
-    now_millis, RouteError, RotationManager, SelectedRoute, UpstreamFailureKind,
-};
+use manager::now_millis;
+pub use manager::{RouteError, RotationManager, SelectedRoute, UpstreamFailureKind};
 pub use types::*;
 
 use quota::QuotaFetchOutcome;

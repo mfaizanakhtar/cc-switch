@@ -4273,6 +4273,7 @@
     "todayHitRate": "Hit {{value}}",
     "usage": "Usage",
     "auth": "Accounts",
+    "apiRotation": "API Rotation",
     "authNeedsReauth": "An account needs to sign in again",
     "prompts": "Prompts",
     "sessions": "Sessions",

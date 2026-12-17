@@ -4273,6 +4273,7 @@
     "todayHitRate": "ヒット {{value}}",
     "usage": "使用量",
     "auth": "アカウント",
+    "apiRotation": "API ローテーション",
     "authNeedsReauth": "再ログインが必要なアカウントがあります",
     "prompts": "プロンプト",
     "sessions": "セッション",

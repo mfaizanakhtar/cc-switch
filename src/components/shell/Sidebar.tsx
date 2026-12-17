@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getVersion } from "@tauri-apps/api/app";
 import {
   ArrowLeft,
+  ArrowLeftRight,
   BookOpen,
   ChartColumn,
   ChevronsLeft,
@@ -282,6 +283,11 @@ function MainDirectory({
       label: t("nav.auth"),
       icon: KeyRound,
       alert: authNeedsAttention ? t("nav.authNeedsReauth") : undefined,
+    },
+    {
+      page: "apiRotation",
+      label: t("nav.apiRotation"),
+      icon: ArrowLeftRight,
     },
     {
       page: "usage",

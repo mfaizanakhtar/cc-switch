@@ -4273,6 +4273,7 @@
     "todayHitRate": "命中 {{value}}",
     "usage": "用量统计",
     "auth": "授权中心",
+    "apiRotation": "API 轮换",
     "authNeedsReauth": "有账号需要重新登录",
     "prompts": "提示词",
     "sessions": "会话",

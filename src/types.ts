@@ -1159,3 +1159,132 @@ export interface CodexRotationStatus {
   lastError: string | null;
   accounts: CodexRotationAccountStatus[];
 }
+
+export type OpenCodeProviderId = "opencode-go" | "command-code";
+
+export type OpenCodeRouteMode =
+  | "auto"
+  | "go-first"
+  | "cmd-first"
+  | "go-only"
+  | "cmd-only";
+
+export interface OpenCodeWindowFloors {
+  fiveHour: number;
+  weekly: number;
+  monthly: number;
+}
+
+export interface OpenCodeQuotaWindow {
+  usedPercent?: number;
+  remainingPercent?: number;
+  resetsAt?: number;
+  exhausted: boolean;
+}
+
+export interface OpenCodeProviderQuota {
+  fiveHour?: OpenCodeQuotaWindow;
+  weekly?: OpenCodeQuotaWindow;
+  monthly?: OpenCodeQuotaWindow;
+  polledAt?: number;
+  lastSuccessAt?: number;
+  stale: boolean;
+  lastError?: string;
+}
+
+export type OpenCodeKeyState =
+  | "missing"
+  | "untested"
+  | "valid"
+  | "invalid_auth"
+  | "no_entitlement"
+  | "error";
+
+export type OpenCodeProviderState =
+  | "normal"
+  | "squeeze"
+  | "exhausted"
+  | "cooldown"
+  | "unavailable"
+  | "unknown";
+
+export type OpenCodeSelectionReason =
+  | "auto_volume"
+  | "tie_headroom"
+  | "tie_priority"
+  | "first_choice"
+  | "fallback"
+  | "only_provider"
+  | "squeeze";
+
+export interface OpenCodeModelLastRoute {
+  provider: OpenCodeProviderId;
+  reason: OpenCodeSelectionReason;
+  isSqueeze: boolean;
+  at: number;
+}
+
+export interface OpenCodeProviderStatus {
+  id: OpenCodeProviderId;
+  label: string;
+  keyConfigured: boolean;
+  keyState: OpenCodeKeyState;
+  keyError?: string;
+  floors: OpenCodeWindowFloors;
+  quota: OpenCodeProviderQuota;
+  normalEligible: boolean;
+  squeezeEligible: boolean;
+  normalHeadroom?: number;
+  squeezeHeadroom?: number;
+  state: OpenCodeProviderState;
+  exhaustedUntil?: number;
+  cooldownUntil?: number;
+  priority: number;
+}
+
+export interface OpenCodeModelStatus {
+  alias: string;
+  displayName: string;
+  goModelId?: string;
+  cmdModelId?: string;
+  goMonthlyUsd?: number;
+  cmdMonthlyUsd?: number;
+  mode: OpenCodeRouteMode;
+  visible: boolean;
+  builtin: boolean;
+  routeOnly?: OpenCodeProviderId;
+  autoPreferredProvider?: OpenCodeProviderId;
+  lastRoute?: OpenCodeModelLastRoute;
+}
+
+export interface OpenCodeSyncInfo {
+  synced: boolean;
+  removed: boolean;
+  path: string;
+  proxyBaseUrl: string;
+  lastSyncedAt?: number;
+  lastError?: string;
+}
+
+export type OpenCodeSummaryState =
+  | "disabled"
+  | "paused"
+  | "active"
+  | "squeeze"
+  | "exhausted";
+
+export interface OpenCodeRotationStatus {
+  enabled: boolean;
+  paused: boolean;
+  proxyRunning: boolean;
+  pollSeconds: number;
+  providerOrder: OpenCodeProviderId[];
+  providers: OpenCodeProviderStatus[];
+  models: OpenCodeModelStatus[];
+  opencodeSync: OpenCodeSyncInfo;
+  lastDecisionAt?: number;
+  lastSwitchAt?: number;
+  lastError?: string;
+  summaryState: OpenCodeSummaryState;
+  nextReset?: number;
+}

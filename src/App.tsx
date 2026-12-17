@@ -151,6 +151,11 @@ const AuthCenterPanel = lazy(() =>
     default: m.AuthCenterPanel,
   })),
 );
+const OpenCodeRotationPage = lazy(() =>
+  import("@/components/opencode-rotation/OpenCodeRotationPage").then((m) => ({
+    default: m.OpenCodeRotationPage,
+  })),
+);
 const AppsPage = lazy(() =>
   import("@/components/apps/AppsPage").then((m) => ({ default: m.AppsPage })),
 );
@@ -1796,6 +1801,8 @@ function App() {
             </div>
           </>
         );
+      case "apiRotation":
+        return <OpenCodeRotationPage />;
       case "mcp":
         return (
           <UnifiedMcpPanel onInteractionBlockedChange={setMcpManagementBusy} />

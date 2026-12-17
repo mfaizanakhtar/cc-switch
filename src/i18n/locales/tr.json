@@ -4213,6 +4213,7 @@
     "todayHitRate": "İsabet {{value}}",
     "usage": "Kullanım",
     "auth": "Hesaplar",
+    "apiRotation": "API Rotasyonu",
     "authNeedsReauth": "Bir hesapta tekrar oturum açılması gerekiyor",
     "prompts": "İstemler",
     "sessions": "Oturumlar",

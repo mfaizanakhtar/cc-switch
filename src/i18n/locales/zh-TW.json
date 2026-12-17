@@ -4274,6 +4274,7 @@
     "todayHitRate": "命中 {{value}}",
     "usage": "用量統計",
     "auth": "授權中心",
+    "apiRotation": "API 輪換",
     "authNeedsReauth": "有帳號需要重新登入",
     "prompts": "提示詞",
     "sessions": "工作階段",

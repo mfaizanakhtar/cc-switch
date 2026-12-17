@@ -3,6 +3,7 @@ export { piApi } from "./pi";
 export { providersApi, universalProvidersApi } from "./providers";
 export { settingsApi } from "./settings";
 export { codexRotationApi } from "./codexRotation";
+export { opencodeRotationApi } from "./opencodeRotation";
 export { backupsApi } from "./settings";
 export { mcpApi } from "./mcp";
 export { profilesApi } from "./profiles";

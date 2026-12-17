@@ -17,6 +17,7 @@ pub mod mcp_connectivity;
 pub mod model_fetch;
 pub mod model_pricing;
 pub mod omo;
+pub mod opencode_api_rotation;
 pub mod pi_prompt_files;
 pub(crate) mod pi_state;
 pub mod profile;

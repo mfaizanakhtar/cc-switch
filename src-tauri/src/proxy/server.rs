@@ -13,6 +13,7 @@ use super::{
     failover_switch::FailoverSwitchManager,
     handlers,
     log_codes::srv as log_srv,
+    opencode_rotation,
     provider_router::ProviderRouter,
     providers::{codex_chat_history::CodexChatHistoryStore, gemini_shadow::GeminiShadowStore},
     types::*,
@@ -328,6 +329,15 @@ impl ProxyServer {
             .route(
                 "/codex/v1/chat/completions",
                 post(handlers::handle_chat_completions),
+            )
+            // OpenCode API Rotation (separate namespace; never touches Codex rotation)
+            .route(
+                "/rolling/v1/chat/completions",
+                post(opencode_rotation::handle_rolling_chat_completions),
+            )
+            .route(
+                "/rolling/v1/models",
+                get(opencode_rotation::handle_rolling_models),
             )
             // OpenAI Models API (Codex CLI reachability check)
             .route("/models", get(handlers::handle_models))

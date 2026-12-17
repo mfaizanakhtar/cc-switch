@@ -214,6 +214,14 @@ pub async fn check_now() -> Result<RotationStatus, String> {
     status()
 }
 
+pub fn provider_api_key(provider: ProviderId) -> Result<String, String> {
+    let key = with_manager(|manager| Ok(manager.secret_key(provider)))?;
+    if key.trim().is_empty() {
+        return Err(format!("No API key configured for {}", provider.label()));
+    }
+    Ok(key)
+}
+
 pub fn sync_opencode() -> Result<RotationStatus, String> {
     with_manager(|manager| manager.sync_opencode())?;
     status()

@@ -26,6 +26,7 @@ pub(crate) mod loopback_probe;
 pub mod media_sanitizer;
 pub mod model_mapper;
 pub mod opaque_state_rectifier;
+pub(crate) mod opencode_rotation;
 pub mod provider_router;
 pub mod providers;
 pub mod response_processor;

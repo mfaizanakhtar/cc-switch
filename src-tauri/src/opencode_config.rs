@@ -515,6 +515,38 @@ pub fn set_provider(id: &str, config: Value) -> Result<(), AppError> {
     set_provider_with_format(id, config, format)
 }
 
+pub fn choose_provider_format(config: &Value, id: &str) -> OpenCodeConfigFormat {
+    let legacy = config.get("provider").and_then(Value::as_object);
+    let native = config.get("providers").and_then(Value::as_object);
+    let has_id = |section: Option<&Map<String, Value>>| {
+        section.is_some_and(|providers| providers.contains_key(id))
+    };
+    let has_anchor = |section: Option<&Map<String, Value>>| {
+        section.is_some_and(|providers| providers.contains_key("cc-switch-chatgpt"))
+    };
+    if has_id(legacy) {
+        OpenCodeConfigFormat::V1
+    } else if has_id(native) {
+        OpenCodeConfigFormat::V2
+    } else if has_anchor(legacy) {
+        OpenCodeConfigFormat::V1
+    } else if has_anchor(native) {
+        OpenCodeConfigFormat::V2
+    } else if native.is_some() && legacy.is_none() {
+        OpenCodeConfigFormat::V2
+    } else {
+        OpenCodeConfigFormat::V1
+    }
+}
+
+/// Write or update a managed provider entry in whichever OpenCode config section
+/// (`provider` legacy or `providers` native) already owns cc-switch providers.
+pub fn sync_provider_entry(id: &str, config: &Value) -> Result<(), AppError> {
+    let current = read_opencode_config()?;
+    let format = choose_provider_format(&current, id);
+    set_provider_with_format(id, config.clone(), format)
+}
+
 pub fn set_provider_with_format(
     id: &str,
     config: Value,
@@ -729,6 +761,138 @@ mod tests {
         let dir = home.join(".config").join("opencode");
         std::fs::create_dir_all(&dir).expect("create config dir");
         std::fs::write(dir.join("opencode.json"), content).expect("write config");
+    }
+
+    fn write_jsonc_config(home: &std::path::Path, content: &str) {
+        let dir = home.join(".config").join("opencode");
+        std::fs::create_dir_all(&dir).expect("create config dir");
+        std::fs::write(dir.join("opencode.jsonc"), content).expect("write config");
+    }
+
+    fn rolling_provider_config() -> Value {
+        json!({
+            "npm": "@ai-sdk/openai-compatible",
+            "name": "CC Switch Rolling",
+            "options": {
+                "baseURL": "http://127.0.0.1:15721/rolling/v1",
+                "apiKey": "cc-switch-local",
+                "setCacheKey": true
+            },
+            "models": {
+                "glm-5.3": {"name": "GLM-5.3", "reasoning": true}
+            }
+        })
+    }
+
+    #[test]
+    fn choose_provider_format_matches_existing_section() {
+        let legacy = json!({
+            "provider": {"cc-switch-chatgpt": {"npm": "@ai-sdk/openai"}}
+        });
+        assert_eq!(
+            choose_provider_format(&legacy, "cc-switch-rolling"),
+            OpenCodeConfigFormat::V1
+        );
+        let native = json!({
+            "providers": {"cc-switch-chatgpt": {"npm": "@ai-sdk/openai"}}
+        });
+        assert_eq!(
+            choose_provider_format(&native, "cc-switch-rolling"),
+            OpenCodeConfigFormat::V2
+        );
+        let both = json!({
+            "provider": {"other": {"npm": "@ai-sdk/openai"}},
+            "providers": {"cc-switch-chatgpt": {"npm": "@ai-sdk/openai"}}
+        });
+        assert_eq!(
+            choose_provider_format(&both, "cc-switch-rolling"),
+            OpenCodeConfigFormat::V2
+        );
+        let both_legacy = json!({
+            "provider": {"cc-switch-chatgpt": {"npm": "@ai-sdk/openai"}},
+            "providers": {"other": {}}
+        });
+        assert_eq!(
+            choose_provider_format(&both_legacy, "cc-switch-rolling"),
+            OpenCodeConfigFormat::V1
+        );
+        let only_native = json!({"providers": {"other": {}}});
+        assert_eq!(
+            choose_provider_format(&only_native, "cc-switch-rolling"),
+            OpenCodeConfigFormat::V2
+        );
+        assert_eq!(
+            choose_provider_format(&json!({}), "cc-switch-rolling"),
+            OpenCodeConfigFormat::V1
+        );
+        let existing_rolling = json!({"providers": {"cc-switch-rolling": {}}});
+        assert_eq!(
+            choose_provider_format(&existing_rolling, "cc-switch-rolling"),
+            OpenCodeConfigFormat::V2
+        );
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn sync_provider_entry_preserves_legacy_jsonc_comments_and_other_entries() {
+        let temp = tempfile::tempdir().unwrap();
+        let _guard = TestHomeGuard::set(temp.path());
+        let original = r#"{
+            /* keep this comment */
+            "model": "cc-switch-chatgpt/gpt-6.1-sol",
+            "provider": {
+                "cc-switch-chatgpt": {"npm": "@ai-sdk/openai"},
+                "other": {"npm": "@ai-sdk/anthropic", "options": {"apiKey": "keep"}}
+            }
+        }"#;
+        write_jsonc_config(temp.path(), original);
+        let rolling = rolling_provider_config();
+        sync_provider_entry("cc-switch-rolling", &rolling).unwrap();
+        let text =
+            std::fs::read_to_string(get_opencode_config_path().unwrap()).unwrap();
+        assert!(text.contains("keep this comment"));
+        let parsed = read_opencode_config().unwrap();
+        assert_eq!(parsed["model"], "cc-switch-chatgpt/gpt-6.1-sol");
+        assert_eq!(parsed["provider"]["cc-switch-rolling"], rolling);
+        assert_eq!(parsed["provider"]["cc-switch-chatgpt"]["npm"], "@ai-sdk/openai");
+        assert_eq!(parsed["provider"]["other"]["options"]["apiKey"], "keep");
+        assert!(parsed.get("providers").is_none());
+
+        remove_provider("cc-switch-rolling").unwrap();
+        let parsed = read_opencode_config().unwrap();
+        assert!(parsed["provider"].get("cc-switch-rolling").is_none());
+        assert_eq!(parsed["provider"]["cc-switch-chatgpt"]["npm"], "@ai-sdk/openai");
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn sync_provider_entry_writes_native_section_when_anchor_lives_there() {
+        let temp = tempfile::tempdir().unwrap();
+        let _guard = TestHomeGuard::set(temp.path());
+        let original = json!({
+            "model": "cc-switch-chatgpt/gpt-6.1-sol",
+            "mcp": {"servers": {"keep": {"type": "remote", "url": "https://mcp.example"}}},
+            "providers": {
+                "cc-switch-chatgpt": {
+                    "npm": "@ai-sdk/openai",
+                    "options": {"baseURL": "http://127.0.0.1:15721/v1", "apiKey": "local"}
+                }
+            }
+        });
+        write_config(temp.path(), &original.to_string());
+        let rolling = rolling_provider_config();
+        sync_provider_entry("cc-switch-rolling", &rolling).unwrap();
+        let parsed = read_opencode_config().unwrap();
+        assert_eq!(parsed["model"], "cc-switch-chatgpt/gpt-6.1-sol");
+        assert_eq!(parsed["mcp"]["servers"]["keep"]["url"], "https://mcp.example");
+        assert_eq!(parsed["providers"]["cc-switch-rolling"], rolling);
+        assert!(parsed["providers"]["cc-switch-chatgpt"].is_object());
+        assert!(parsed.get("provider").is_none());
+
+        remove_provider("cc-switch-rolling").unwrap();
+        let parsed = read_opencode_config().unwrap();
+        assert!(parsed["providers"].get("cc-switch-rolling").is_none());
+        assert!(parsed["providers"]["cc-switch-chatgpt"].is_object());
     }
 
     #[test]

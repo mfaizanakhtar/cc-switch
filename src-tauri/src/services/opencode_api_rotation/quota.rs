@@ -366,8 +366,7 @@ async fn command_code_get_json(
             query.append_pair(key, value);
         }
     }
-    let auth =
-        bearer_header(api_key).map_err(|message| CommandCodeFetchError::Error(message))?;
+    let auth = bearer_header(api_key).map_err(CommandCodeFetchError::Error)?;
     let response = client
         .get(url)
         .header(AUTHORIZATION, auth)

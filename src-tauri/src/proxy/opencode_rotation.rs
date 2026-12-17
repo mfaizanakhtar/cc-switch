@@ -540,8 +540,15 @@ fn passthrough_error_response(
         builder = builder.header(header::CONTENT_TYPE, content_type);
     }
     builder
-        .body(Body::from(body_bytes))
-        .unwrap_or_else(|_| error_response(status, "upstream_error", "Upstream error response", None))
+        .body(Body::from(bytes::Bytes::from(body_bytes)))
+        .unwrap_or_else(|_| {
+            error_response(
+                status,
+                "upstream_error",
+                "Upstream error response",
+                None,
+            )
+        })
 }
 
 fn upstream_failure_response(provider: ProviderId) -> Response {
@@ -847,13 +854,20 @@ mod tests {
         let response = streaming_response(response, ProviderId::OpencodeGo);
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(
-            response.headers().get("content-type").unwrap(),
+            response
+                .headers()
+                .get("content-type")
+                .unwrap()
+                .to_str()
+                .unwrap(),
             "text/event-stream"
         );
         assert_eq!(
             response
                 .headers()
                 .get("x-cc-switch-rotation-provider")
+                .unwrap()
+                .to_str()
                 .unwrap(),
             "opencode-go"
         );
@@ -1044,7 +1058,15 @@ mod tests {
             Some(42),
         );
         assert_eq!(error.status(), StatusCode::TOO_MANY_REQUESTS);
-        assert_eq!(error.headers().get(header::RETRY_AFTER).unwrap(), "42");
+        assert_eq!(
+            error
+                .headers()
+                .get(header::RETRY_AFTER)
+                .unwrap()
+                .to_str()
+                .unwrap(),
+            "42"
+        );
         let bytes = error.into_body().collect().await.unwrap().to_bytes();
         let value: Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(value["error"]["type"], "rate_limit_error");

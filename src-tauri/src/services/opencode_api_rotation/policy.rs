@@ -187,20 +187,6 @@ pub enum SelectionError {
     InvalidConfig(String),
 }
 
-impl SelectionError {
-    pub fn message(&self) -> String {
-        match self {
-            Self::Disabled => "OpenCode API rotation is disabled in CC Switch.".to_string(),
-            Self::Paused => "OpenCode API rotation is paused in CC Switch.".to_string(),
-            Self::UnknownModel(message)
-            | Self::NoUsableProvider(message)
-            | Self::AllExhausted(message)
-            | Self::MissingUpstreamModel(message)
-            | Self::InvalidConfig(message) => message.clone(),
-        }
-    }
-}
-
 pub struct PolicyContext<'a> {
     pub config: &'a RotationConfig,
     pub providers: &'a HashMap<ProviderId, EffectiveProvider>,
@@ -616,6 +602,7 @@ mod tests {
         config
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn effective_for(
         id: ProviderId,
         normal_eligible: bool,
@@ -810,9 +797,11 @@ mod tests {
         let go_exhausted = effective_for(ProviderId::OpencodeGo, false, false, None, None, true, Some(5_000), None);
         let cmd_cooldown = effective_for(ProviderId::CommandCode, false, false, None, None, true, None, Some(5_000));
         let err = select_with(&config, go_exhausted.clone(), cmd_cooldown, &sticky, "glm-5.3", &[]).unwrap_err();
-        assert!(matches!(err, SelectionError::AllExhausted(_)));
-        assert!(err.message().contains("OpenCode Go"));
-        assert!(err.message().contains("Command Code"));
+        let SelectionError::AllExhausted(message) = &err else {
+            panic!("expected exhausted error, got {err:?}");
+        };
+        assert!(message.contains("OpenCode Go"));
+        assert!(message.contains("Command Code"));
 
         let go_below = effective_for(ProviderId::OpencodeGo, false, true, None, Some(3.0), true, None, None);
         let cmd_exhausted = effective_for(ProviderId::CommandCode, false, false, None, None, true, Some(5_000), None);

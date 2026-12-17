@@ -377,6 +377,9 @@ impl RotationConfig {
                 return Err(format!("Duplicate model alias '{}'", model.alias));
             }
         }
+        if !self.models.iter().any(|model| model.visible) {
+            return Err("At least one model must remain visible for OpenCode sync".to_string());
+        }
         Ok(())
     }
 

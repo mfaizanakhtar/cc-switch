@@ -9,7 +9,12 @@
     "mode": "auto",
     "visible": true,
     "builtin": true,
-    "contextLimit": 1000000
+    "contextLimit": 1000000,
+    "variants": [
+      "low",
+      "high",
+      "max"
+    ]
   },
   {
     "alias": "deepseek-v4.1-flash-fast",
@@ -21,7 +26,12 @@
     "mode": "auto",
     "visible": true,
     "builtin": true,
-    "contextLimit": 1000000
+    "contextLimit": 1000000,
+    "variants": [
+      "low",
+      "high",
+      "max"
+    ]
   },
   {
     "alias": "deepseek-v4-pro",
@@ -33,7 +43,11 @@
     "mode": "auto",
     "visible": true,
     "builtin": true,
-    "contextLimit": 1000000
+    "contextLimit": 1000000,
+    "variants": [
+      "high",
+      "max"
+    ]
   },
   {
     "alias": "glm-5.3",
@@ -45,7 +59,12 @@
     "mode": "auto",
     "visible": true,
     "builtin": true,
-    "contextLimit": 1000000
+    "contextLimit": 1000000,
+    "variants": [
+      "low",
+      "high",
+      "max"
+    ]
   },
   {
     "alias": "glm-5.3-flash",
@@ -57,7 +76,12 @@
     "mode": "auto",
     "visible": true,
     "builtin": true,
-    "contextLimit": 1000000
+    "contextLimit": 1000000,
+    "variants": [
+      "low",
+      "high",
+      "max"
+    ]
   },
   {
     "alias": "glm-5.4",
@@ -69,7 +93,12 @@
     "mode": "auto",
     "visible": true,
     "builtin": true,
-    "contextLimit": 1000000
+    "contextLimit": 1000000,
+    "variants": [
+      "low",
+      "high",
+      "max"
+    ]
   },
   {
     "alias": "kimi-k3",
@@ -81,7 +110,10 @@
     "mode": "auto",
     "visible": true,
     "builtin": true,
-    "contextLimit": 1000000
+    "contextLimit": 1000000,
+    "variants": [
+      "max"
+    ]
   },
   {
     "alias": "kimi-k3.1-pro",
@@ -93,7 +125,12 @@
     "mode": "auto",
     "visible": true,
     "builtin": true,
-    "contextLimit": 1048576
+    "contextLimit": 1048576,
+    "variants": [
+      "low",
+      "high",
+      "max"
+    ]
   },
   {
     "alias": "minimax-m3",
@@ -117,7 +154,14 @@
     "mode": "auto",
     "visible": true,
     "builtin": true,
-    "contextLimit": 1000000
+    "contextLimit": 1000000,
+    "variants": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ]
   },
   {
     "alias": "minimax-m4",
@@ -129,7 +173,14 @@
     "mode": "auto",
     "visible": true,
     "builtin": true,
-    "contextLimit": 1000000
+    "contextLimit": 1000000,
+    "variants": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ]
   },
   {
     "alias": "mimo-v2.6-flash",
@@ -165,7 +216,11 @@
     "mode": "auto",
     "visible": true,
     "builtin": true,
-    "contextLimit": 1024000
+    "contextLimit": 1024000,
+    "variants": [
+      "none",
+      "high"
+    ]
   },
   {
     "alias": "hy4-flash",
@@ -177,7 +232,11 @@
     "mode": "auto",
     "visible": true,
     "builtin": true,
-    "contextLimit": 1024000
+    "contextLimit": 1024000,
+    "variants": [
+      "none",
+      "high"
+    ]
   },
   {
     "alias": "step-5",
@@ -189,7 +248,14 @@
     "mode": "auto",
     "visible": true,
     "builtin": true,
-    "contextLimit": 1000000
+    "contextLimit": 1000000,
+    "variants": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ]
   },
   {
     "alias": "qwen3.7-plus",
@@ -213,7 +279,12 @@
     "mode": "auto",
     "visible": true,
     "builtin": true,
-    "contextLimit": 1000000
+    "contextLimit": 1000000,
+    "variants": [
+      "low",
+      "medium",
+      "xhigh"
+    ]
   },
   {
     "alias": "qwen3.8-max",
@@ -225,7 +296,12 @@
     "mode": "auto",
     "visible": true,
     "builtin": true,
-    "contextLimit": 1000000
+    "contextLimit": 1000000,
+    "variants": [
+      "low",
+      "medium",
+      "xhigh"
+    ]
   },
   {
     "alias": "qwen4-max",
@@ -237,7 +313,12 @@
     "mode": "auto",
     "visible": true,
     "builtin": true,
-    "contextLimit": 1000000
+    "contextLimit": 1000000,
+    "variants": [
+      "low",
+      "high",
+      "xhigh"
+    ]
   },
   {
     "alias": "gpt-5.6-luna",
@@ -249,7 +330,15 @@
     "mode": "auto",
     "visible": true,
     "builtin": true,
-    "contextLimit": 1050000
+    "contextLimit": 1050000,
+    "variants": [
+      "none",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ]
   },
   {
     "alias": "gpt-6-luna",
@@ -261,7 +350,15 @@
     "mode": "auto",
     "visible": true,
     "builtin": true,
-    "contextLimit": 1050000
+    "contextLimit": 1050000,
+    "variants": [
+      "none",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ]
   },
   {
     "alias": "grok-4.7",
@@ -273,7 +370,13 @@
     "mode": "auto",
     "visible": true,
     "builtin": true,
-    "contextLimit": 500000
+    "contextLimit": 500000,
+    "variants": [
+      "low",
+      "medium",
+      "high",
+      "xhigh"
+    ]
   },
   {
     "alias": "muse-ember-1.1",
@@ -285,7 +388,15 @@
     "mode": "auto",
     "visible": true,
     "builtin": true,
-    "contextLimit": 1048576
+    "contextLimit": 1048576,
+    "variants": [
+      "minimal",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ]
   },
   {
     "alias": "deepseek-v4-flash-fast-cmd",
@@ -801,7 +912,14 @@
     "mode": "go-only",
     "visible": true,
     "builtin": true,
-    "contextLimit": 1000000
+    "contextLimit": 1000000,
+    "variants": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ]
   },
   {
     "alias": "gemini-4-argon-go",
@@ -813,7 +931,12 @@
     "mode": "go-only",
     "visible": true,
     "builtin": true,
-    "contextLimit": 1048576
+    "contextLimit": 1048576,
+    "variants": [
+      "low",
+      "medium",
+      "high"
+    ]
   },
   {
     "alias": "longcat-2.5-go",

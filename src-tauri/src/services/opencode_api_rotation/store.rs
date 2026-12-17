@@ -81,6 +81,9 @@ impl RotationStore {
                 if existing.context_limit.is_none() {
                     existing.context_limit = builtin.context_limit;
                 }
+                if existing.variants.is_none() {
+                    existing.variants = builtin.variants;
+                }
             } else {
                 config.models.push(builtin);
             }
@@ -188,6 +191,32 @@ mod tests {
             config.model("qwen-3.6-plus-cmd").unwrap().context_limit,
             Some(200_000)
         );
+        assert_eq!(
+            config.model("deepseek-v4.1-flash").unwrap().variants,
+            Some(vec!["low".into(), "high".into(), "max".into()])
+        );
+        assert_eq!(
+            config.model("deepseek-v4-pro").unwrap().variants,
+            Some(vec!["high".into(), "max".into()])
+        );
+        assert_eq!(
+            config.model("kimi-k3").unwrap().variants,
+            Some(vec!["max".into()])
+        );
+        assert_eq!(
+            config.model("grok-4.7").unwrap().variants,
+            Some(vec![
+                "low".into(),
+                "medium".into(),
+                "high".into(),
+                "xhigh".into()
+            ])
+        );
+        assert!(config
+            .model("deepseek-v4-flash-latest-cmd")
+            .unwrap()
+            .variants
+            .is_none());
         assert!(config
             .models
             .iter()
@@ -253,7 +282,9 @@ mod tests {
         glm.go_monthly_usd = Some(250.0);
         glm.mode = RouteMode::GoFirst;
         glm.context_limit = None;
+        glm.variants = None;
         config.model_mut("glm-5.4").unwrap().context_limit = Some(900_000);
+        config.model_mut("glm-5.4").unwrap().variants = Some(vec!["custom".into()]);
         config.models.retain(|model| model.alias != "step-5");
         store.save_config(&config).unwrap();
 
@@ -264,8 +295,16 @@ mod tests {
         assert_eq!(loaded_glm.mode, RouteMode::GoFirst);
         assert_eq!(loaded_glm.context_limit, Some(1_000_000));
         assert_eq!(
+            loaded_glm.variants,
+            Some(vec!["low".into(), "high".into(), "max".into()])
+        );
+        assert_eq!(
             loaded.model("glm-5.4").unwrap().context_limit,
             Some(900_000)
+        );
+        assert_eq!(
+            loaded.model("glm-5.4").unwrap().variants,
+            Some(vec!["custom".into()])
         );
         let reconciled = loaded.model("step-5").expect("missing built-in re-added");
         assert!(reconciled.builtin);
@@ -331,6 +370,19 @@ mod tests {
         let mut bad_volume = base.clone();
         bad_volume.model_mut("glm-5.3").unwrap().go_monthly_usd = Some(-1.0);
         assert!(bad_volume.validate().is_err());
+
+        let mut empty_variants = base.clone();
+        empty_variants.model_mut("glm-5.3").unwrap().variants = Some(vec![]);
+        assert!(empty_variants.validate().is_err());
+
+        let mut duplicate_variants = base.clone();
+        duplicate_variants.model_mut("glm-5.3").unwrap().variants =
+            Some(vec!["max".into(), "max".into()]);
+        assert!(duplicate_variants.validate().is_err());
+
+        let mut blank_variant = base.clone();
+        blank_variant.model_mut("glm-5.3").unwrap().variants = Some(vec![" ".into()]);
+        assert!(blank_variant.validate().is_err());
 
         let mut bad_order = base.clone();
         bad_order.provider_order = vec![ProviderId::OpencodeGo, ProviderId::OpencodeGo];

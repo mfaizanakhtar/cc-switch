@@ -37,6 +37,13 @@ pub fn build_provider_config(config: &RotationConfig, port: u16) -> Result<Value
                 "output": ROLLING_DEFAULT_OUTPUT_LIMIT
             });
         }
+        if let Some(variants) = &model.variants {
+            let mut variant_map = Map::new();
+            for variant in variants {
+                variant_map.insert(variant.clone(), json!({ "reasoningEffort": variant }));
+            }
+            entry["variants"] = Value::Object(variant_map);
+        }
         models.insert(model.alias.clone(), entry);
     }
     if models.is_empty() {
@@ -94,6 +101,22 @@ mod tests {
             value["models"]["grok-4.7"]["limit"],
             json!({"context": 500_000, "output": 32_000})
         );
+        assert_eq!(
+            value["models"]["deepseek-v4.1-flash"]["variants"],
+            json!({
+                "low": {"reasoningEffort": "low"},
+                "high": {"reasoningEffort": "high"},
+                "max": {"reasoningEffort": "max"}
+            })
+        );
+        assert_eq!(
+            value["models"]["deepseek-v4-pro"]["variants"],
+            json!({
+                "high": {"reasoningEffort": "high"},
+                "max": {"reasoningEffort": "max"}
+            })
+        );
+        assert!(value["models"]["glm-5.2-cmd"].get("variants").is_none());
         assert_eq!(
             value["models"]["glm-5.2-cmd"]["name"],
             "GLM-5.2 (Command Code only)"

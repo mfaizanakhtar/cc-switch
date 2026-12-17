@@ -235,6 +235,10 @@ pub struct ModelRouteConfig {
     /// aliases use the smaller of the provider values so auto-routing stays safe.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context_limit: Option<u64>,
+    /// Reasoning effort variants to expose in OpenCode. When omitted, OpenCode
+    /// derives its generic default variants.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variants: Option<Vec<String>>,
     #[serde(default)]
     pub mode: RouteMode,
     #[serde(default = "default_true")]
@@ -312,6 +316,30 @@ impl ModelRouteConfig {
                     "Model '{}' context limit must be greater than zero",
                     self.alias
                 ));
+            }
+        }
+        if let Some(variants) = &self.variants {
+            if variants.is_empty() {
+                return Err(format!(
+                    "Model '{}' variants must not be empty",
+                    self.alias
+                ));
+            }
+            let mut seen = std::collections::HashSet::new();
+            for variant in variants {
+                let name = variant.trim();
+                if name.is_empty() {
+                    return Err(format!(
+                        "Model '{}' has an empty variant name",
+                        self.alias
+                    ));
+                }
+                if !seen.insert(name.to_string()) {
+                    return Err(format!(
+                        "Model '{}' lists variant '{name}' more than once",
+                        self.alias
+                    ));
+                }
             }
         }
         for (name, value) in [

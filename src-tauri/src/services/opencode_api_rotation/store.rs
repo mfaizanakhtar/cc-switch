@@ -200,11 +200,15 @@ mod tests {
         }
         assert_eq!(config.models.len(), 69);
         assert!(!config.models.iter().any(|model| model.alias == "gemini-4-argon"));
-        assert!(config.models.iter().all(|model| {
-            !model.alias.starts_with("beam-")
-                && !model.alias.contains("subq-savant")
-                && !model.alias.contains("iceman")
+        assert!(!config.models.iter().any(|model| {
+            matches!(
+                model.alias.as_str(),
+                "beam-contributor-go"
+                    | "iceman-contributor-free-go"
+                    | "subq-savant-1.4-free-go"
+            )
         }));
+        assert!(config.model("subq-savant-1.4-cmd").is_some());
     }
 
     #[test]

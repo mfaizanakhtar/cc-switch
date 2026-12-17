@@ -87,7 +87,7 @@ mod tests {
         );
         assert_eq!(
             value["models"]["longcat-2.5-go"]["name"],
-            "LongCat 2.5 (OpenCode Go only)"
+            "LongCat-2.5 (OpenCode Go only)"
         );
         assert!(value["models"].get("step-5").is_none());
         assert!(value["models"].get("glm-5.1").is_none());

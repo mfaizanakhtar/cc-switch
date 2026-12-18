@@ -95,6 +95,19 @@ pub async fn opencode_rotation_set_provider_order(
 }
 
 #[tauri::command]
+pub async fn opencode_rotation_set_provider_lock(
+    state: State<'_, AppState>,
+    provider_lock: Option<String>,
+) -> Result<RotationStatus, String> {
+    let lock = match provider_lock.as_deref() {
+        None | Some("auto") => None,
+        Some(provider) => Some(opencode_api_rotation::ProviderId::parse(provider)?),
+    };
+    let status = opencode_api_rotation::set_provider_lock(lock)?;
+    Ok(status_with_proxy(state.inner(), status).await)
+}
+
+#[tauri::command]
 pub async fn opencode_rotation_set_model_mode(
     state: State<'_, AppState>,
     alias: String,

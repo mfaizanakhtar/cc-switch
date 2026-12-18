@@ -33,6 +33,10 @@ export const opencodeRotationApi = {
     order: OpenCodeProviderId[],
   ): Promise<OpenCodeRotationStatus> =>
     invoke("opencode_rotation_set_provider_order", { order }),
+  setProviderLock: (
+    providerLock: OpenCodeProviderId | null,
+  ): Promise<OpenCodeRotationStatus> =>
+    invoke("opencode_rotation_set_provider_lock", { providerLock }),
   setModelMode: (
     alias: string,
     mode: OpenCodeRouteMode,

@@ -19,7 +19,11 @@ pub fn opencode_config_path_display() -> String {
 pub fn build_provider_config(config: &RotationConfig, port: u16) -> Result<Value, String> {
     let mut models = Map::new();
     for model in &config.models {
-        if !model.visible {
+        if !model.visible
+            || config
+                .provider_lock
+                .is_some_and(|locked| !model.supports_provider(locked))
+        {
             continue;
         }
         if model.alias.trim().is_empty()
@@ -43,6 +47,14 @@ pub fn build_provider_config(config: &RotationConfig, port: u16) -> Result<Value
                 variant_map.insert(variant.clone(), json!({ "reasoningEffort": variant }));
             }
             entry["variants"] = Value::Object(variant_map);
+        } else {
+            // OpenCode synthesizes generic low/medium/high variants when a
+            // reasoning model has no controls. Those variants become an
+            // unsupported `reasoning_effort` body field for Command Code
+            // models, so declare reasoning without any variant controls.
+            entry["capabilities"] = json!({
+                "reasoning": { "supported": true }
+            });
         }
         models.insert(model.alias.clone(), entry);
     }
@@ -118,6 +130,10 @@ mod tests {
         );
         assert!(value["models"]["glm-5.2-cmd"].get("variants").is_none());
         assert_eq!(
+            value["models"]["glm-5.2-cmd"]["capabilities"],
+            json!({"reasoning": {"supported": true}})
+        );
+        assert_eq!(
             value["models"]["glm-5.2-cmd"]["name"],
             "GLM-5.2 (Command Code only)"
         );
@@ -140,6 +156,25 @@ mod tests {
         assert!(build_provider_config(&config, 15721)
             .unwrap_err()
             .contains("No visible models"));
+    }
+
+    #[test]
+    fn build_provider_config_hides_models_unsupported_by_provider_lock() {
+        let mut config = RotationConfig::default();
+        config.provider_lock = Some(crate::services::opencode_api_rotation::ProviderId::OpencodeGo);
+        let value = build_provider_config(&config, 15721).unwrap();
+        let models = value["models"].as_object().unwrap();
+        assert!(models.contains_key("deepseek-v4.1-flash"));
+        assert!(models.contains_key("longcat-2.5-go"));
+        assert!(!models.contains_key("glm-5.2-cmd"));
+
+        config.provider_lock =
+            Some(crate::services::opencode_api_rotation::ProviderId::CommandCode);
+        let value = build_provider_config(&config, 15721).unwrap();
+        let models = value["models"].as_object().unwrap();
+        assert!(models.contains_key("deepseek-v4.1-flash"));
+        assert!(models.contains_key("glm-5.2-cmd"));
+        assert!(!models.contains_key("longcat-2.5-go"));
     }
 
     #[test]

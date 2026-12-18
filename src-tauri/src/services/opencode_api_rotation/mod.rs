@@ -145,6 +145,11 @@ pub fn set_provider_order(order: &[String]) -> Result<RotationStatus, String> {
     status()
 }
 
+pub fn set_provider_lock(provider: Option<ProviderId>) -> Result<RotationStatus, String> {
+    with_manager(|manager| manager.set_provider_lock(provider))?;
+    status()
+}
+
 pub fn set_model_mode(alias: &str, mode: &str) -> Result<RotationStatus, String> {
     let mode = RouteMode::parse(mode)?;
     with_manager(|manager| manager.set_model_mode(alias, mode))?;
@@ -238,10 +243,18 @@ pub fn remove_opencode() -> Result<RotationStatus, String> {
 }
 
 pub fn models_for_listing() -> Result<Vec<ModelStatus>, String> {
-    Ok(status()?
+    let status = status()?;
+    let provider_lock = status.provider_lock;
+    Ok(status
         .models
         .into_iter()
-        .filter(|model| model.visible)
+        .filter(|model| {
+            model.visible
+                && provider_lock.is_none_or(|locked| match locked {
+                    ProviderId::OpencodeGo => model.go_model_id.is_some(),
+                    ProviderId::CommandCode => model.cmd_model_id.is_some(),
+                })
+        })
         .collect())
 }
 

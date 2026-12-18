@@ -403,6 +403,37 @@ export function OpenCodeRotationPage() {
                 <span className="text-caption text-fg-2">
                   Last switch: {formatTime(status.lastSwitchAt)}
                 </span>
+                <label className="flex items-center gap-2 text-caption text-fg-2">
+                  <span>Provider lock</span>
+                  <select
+                    aria-label="Provider lock"
+                    value={status.providerLock ?? "auto"}
+                    disabled={busy !== null}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      void runAction("provider-lock", () =>
+                        opencodeRotationApi.setProviderLock(
+                          value === "auto"
+                            ? null
+                            : (value as OpenCodeProviderId),
+                        ),
+                      );
+                    }}
+                    className="h-control rounded-control border border-border-strong bg-surface px-2.5 text-body text-fg-1"
+                  >
+                    <option value="auto">Auto rolling</option>
+                    <option value="opencode-go">OpenCode Go only</option>
+                    <option value="command-code">Command Code only</option>
+                  </select>
+                </label>
+                {status.providerLock ? (
+                  <Badge variant="outline">
+                    Locked to{" "}
+                    {status.providerLock === "opencode-go"
+                      ? "OpenCode Go"
+                      : "Command Code"}
+                  </Badge>
+                ) : null}
                 {status.lastError ? (
                   <span className="text-caption text-danger">
                     {status.lastError}
@@ -463,6 +494,15 @@ export function OpenCodeRotationPage() {
                     Model routing
                   </h2>
                 </div>
+                {status.providerLock ? (
+                  <p className="m-0 text-caption text-fg-2">
+                    Provider lock is active: only{" "}
+                    {status.providerLock === "opencode-go"
+                      ? "OpenCode Go"
+                      : "Command Code"}{" "}
+                    models are routed and synced to OpenCode.
+                  </p>
+                ) : null}
                 <ModelRoutingTable
                   models={status.models}
                   busy={busy}

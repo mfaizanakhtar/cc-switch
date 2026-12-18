@@ -259,6 +259,22 @@ fn api_rotation_response(app: &tauri::AppHandle, request: &Value) -> Result<Valu
                 .collect::<Result<Vec<_>, _>>()?;
             finish_status(opencode_api_rotation::set_provider_order(&order)?)
         }
+        "provider-lock-set" => {
+            let lock = match request.get("provider") {
+                Some(Value::Null) | None => None,
+                Some(Value::String(value)) if value == "auto" => None,
+                Some(Value::String(value)) => {
+                    Some(opencode_api_rotation::ProviderId::parse(value)?)
+                }
+                _ => {
+                    return Err(
+                        "Provider lock must be 'auto', 'opencode-go', or 'command-code'"
+                            .to_string(),
+                    )
+                }
+            };
+            finish_status(opencode_api_rotation::set_provider_lock(lock)?)
+        }
         "volume-list" => {
             let status = opencode_api_rotation::status()?;
             let models: Vec<Value> = status
@@ -376,7 +392,7 @@ fn api_rotation_ready(payload: Value) -> Result<ApiRotationCliRequest, String> {
     Ok(ApiRotationCliRequest::Ready(Value::Object(map)))
 }
 
-const API_ROTATION_USAGE: &str = "Usage: cc-switch api-rotation status|check [provider]|enable|disable|pause|resume|key set <provider> --stdin|key clear <provider>|key test <provider>|floor set <provider> <five-hour|weekly|monthly> <0-99>|priority set <provider> <provider>|volume list|volume set <provider> <alias> <usd>|volume reset <provider> <alias>|model list [--all|--shared|--cmd-only|--go-only]|model show <alias>|model mode set <alias> <mode>|model visible set <alias> <true|false>|sync|remove-opencode";
+const API_ROTATION_USAGE: &str = "Usage: cc-switch api-rotation status|check [provider]|enable|disable|pause|resume|key set <provider> --stdin|key clear <provider>|key test <provider>|floor set <provider> <five-hour|weekly|monthly> <0-99>|priority set <provider> <provider>|provider lock set <auto|opencode-go|command-code>|volume list|volume set <provider> <alias> <usd>|volume reset <provider> <alias>|model list [--all|--shared|--cmd-only|--go-only]|model show <alias>|model mode set <alias> <mode>|model visible set <alias> <true|false>|sync|remove-opencode";
 
 fn nonempty_alias(value: &str) -> Result<String, String> {
     if value.trim().is_empty() {
@@ -436,6 +452,16 @@ pub(crate) fn parse_api_rotation_args(
             api_rotation_ready(json!({
                 "action": "priority-set",
                 "order": [first, second]
+            }))
+        }
+        ["provider", "lock", "set", "auto"] => api_rotation_ready(json!({
+            "action": "provider-lock-set",
+            "provider": Value::Null
+        })),
+        ["provider", "lock", "set", provider] if is_rotation_provider(provider) => {
+            api_rotation_ready(json!({
+                "action": "provider-lock-set",
+                "provider": provider
             }))
         }
         ["volume", "list"] => api_rotation_ready(json!({"action": "volume-list"})),
@@ -768,6 +794,22 @@ mod tests {
             })))
         );
         assert_eq!(
+            parse_api_rotation_args(&args(&["provider", "lock", "set", "opencode-go"])),
+            Ok(ApiRotationCliRequest::Ready(json!({
+                "op": "api-rotation",
+                "action": "provider-lock-set",
+                "provider": "opencode-go"
+            })))
+        );
+        assert_eq!(
+            parse_api_rotation_args(&args(&["provider", "lock", "set", "auto"])),
+            Ok(ApiRotationCliRequest::Ready(json!({
+                "op": "api-rotation",
+                "action": "provider-lock-set",
+                "provider": null
+            })))
+        );
+        assert_eq!(
             parse_api_rotation_args(&args(&["volume", "reset", "command-code", "glm-5.3"])),
             Ok(ApiRotationCliRequest::Ready(json!({
                 "op": "api-rotation",
@@ -885,6 +927,8 @@ mod tests {
         assert!(parse_api_rotation_args(&args(&["floor", "set", "opencode-go", "daily", "5"])).is_err());
         assert!(parse_api_rotation_args(&args(&["floor", "set", "bad-provider", "weekly", "5"])).is_err());
         assert!(parse_api_rotation_args(&args(&["priority", "set", "opencode-go", "opencode-go"])).is_err());
+        assert!(parse_api_rotation_args(&args(&["provider", "lock", "set", "bad-provider"])).is_err());
+        assert!(parse_api_rotation_args(&args(&["provider", "lock", "set"])).is_err());
         assert!(parse_api_rotation_args(&args(&["volume", "set", "opencode-go", "glm-5.3", "-1"])).is_err());
         assert!(parse_api_rotation_args(&args(&["volume", "set", "opencode-go", "glm-5.3", "nan"])).is_err());
         assert!(parse_api_rotation_args(&args(&["model", "list", "--bad"])).is_err());

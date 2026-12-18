@@ -1279,6 +1279,7 @@ export interface OpenCodeRotationStatus {
   proxyRunning: boolean;
   pollSeconds: number;
   providerOrder: OpenCodeProviderId[];
+  providerLock?: OpenCodeProviderId;
   providers: OpenCodeProviderStatus[];
   models: OpenCodeModelStatus[];
   opencodeSync: OpenCodeSyncInfo;

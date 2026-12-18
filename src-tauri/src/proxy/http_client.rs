@@ -13,8 +13,15 @@ use std::time::Duration;
 /// 全局 HTTP 客户端实例
 static GLOBAL_CLIENT: OnceCell<RwLock<Client>> = OnceCell::new();
 
+/// Rolling OpenAI-compatible streaming client (no total request deadline).
+static ROLLING_CLIENT: OnceCell<RwLock<Client>> = OnceCell::new();
+
 /// 不走任何代理的客户端：上游是本机地址（Ollama、LM Studio 等）时使用
 static DIRECT_CLIENT: OnceCell<Client> = OnceCell::new();
+
+const GLOBAL_REQUEST_TIMEOUT: Duration = Duration::from_secs(600);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+const ROLLING_STREAM_READ_TIMEOUT: Duration = Duration::from_secs(300);
 
 /// 当前代理 URL（用于日志和状态查询）
 static CURRENT_PROXY_URL: OnceCell<RwLock<Option<String>>> = OnceCell::new();
@@ -56,6 +63,7 @@ pub(crate) fn get_proxy_port() -> u16 {
 pub fn init(proxy_url: Option<&str>) -> Result<(), String> {
     let effective_url = proxy_url.filter(|s| !s.trim().is_empty());
     let client = build_client(effective_url)?;
+    let rolling_client = build_rolling_client(effective_url)?;
 
     // 尝试初始化全局客户端，如果已存在则记录警告并使用 apply_proxy 更新
     if GLOBAL_CLIENT.set(RwLock::new(client.clone())).is_err() {
@@ -68,6 +76,7 @@ pub fn init(proxy_url: Option<&str>) -> Result<(), String> {
         // 已初始化，改用 apply_proxy 更新
         return apply_proxy(proxy_url);
     }
+    let _ = ROLLING_CLIENT.set(RwLock::new(rolling_client));
 
     // 初始化代理 URL 记录
     let _ = CURRENT_PROXY_URL.set(RwLock::new(effective_url.map(|s| s.to_string())));
@@ -108,18 +117,41 @@ pub fn validate_proxy(proxy_url: Option<&str>) -> Result<(), String> {
 /// * `proxy_url` - 代理 URL，None 或空字符串表示直连
 pub fn apply_proxy(proxy_url: Option<&str>) -> Result<(), String> {
     let effective_url = proxy_url.filter(|s| !s.trim().is_empty());
-    let new_client = build_client(effective_url)?;
+    replace_clients(effective_url)?;
 
-    // 更新客户端
-    if let Some(lock) = GLOBAL_CLIENT.get() {
+    log::info!(
+        "[GlobalProxy] Applied: {}",
+        effective_url
+            .map(mask_url)
+            .unwrap_or_else(|| "direct connection".to_string())
+    );
+
+    Ok(())
+}
+
+fn replace_clients(effective_url: Option<&str>) -> Result<(), String> {
+    let new_client = build_client(effective_url)?;
+    let new_rolling_client = build_rolling_client(effective_url)?;
+
+    // 更新客户端；如果尚未初始化则走 init 路径。
+    let Some(lock) = GLOBAL_CLIENT.get() else {
+        return init(effective_url);
+    };
+    {
         let mut client = lock.write().map_err(|e| {
             log::error!("[GlobalProxy] [GP-001] Failed to acquire write lock: {e}");
             "Failed to update proxy: lock poisoned".to_string()
         })?;
         *client = new_client;
+    }
+    if let Some(lock) = ROLLING_CLIENT.get() {
+        let mut client = lock.write().map_err(|e| {
+            log::error!("[GlobalProxy] [GP-001] Failed to acquire rolling write lock: {e}");
+            "Failed to update rolling proxy: lock poisoned".to_string()
+        })?;
+        *client = new_rolling_client;
     } else {
-        // 如果还没初始化，则初始化
-        return init(proxy_url);
+        let _ = ROLLING_CLIENT.set(RwLock::new(new_rolling_client));
     }
 
     // 更新代理 URL 记录
@@ -130,14 +162,6 @@ pub fn apply_proxy(proxy_url: Option<&str>) -> Result<(), String> {
         })?;
         *url = effective_url.map(|s| s.to_string());
     }
-
-    log::info!(
-        "[GlobalProxy] Applied: {}",
-        effective_url
-            .map(mask_url)
-            .unwrap_or_else(|| "direct connection".to_string())
-    );
-
     Ok(())
 }
 
@@ -152,28 +176,7 @@ pub fn apply_proxy(proxy_url: Option<&str>) -> Result<(), String> {
 #[allow(dead_code)]
 pub fn update_proxy(proxy_url: Option<&str>) -> Result<(), String> {
     let effective_url = proxy_url.filter(|s| !s.trim().is_empty());
-    let new_client = build_client(effective_url)?;
-
-    // 更新客户端
-    if let Some(lock) = GLOBAL_CLIENT.get() {
-        let mut client = lock.write().map_err(|e| {
-            log::error!("[GlobalProxy] [GP-001] Failed to acquire write lock: {e}");
-            "Failed to update proxy: lock poisoned".to_string()
-        })?;
-        *client = new_client;
-    } else {
-        // 如果还没初始化，则初始化
-        return init(proxy_url);
-    }
-
-    // 更新代理 URL 记录
-    if let Some(lock) = CURRENT_PROXY_URL.get() {
-        let mut url = lock.write().map_err(|e| {
-            log::error!("[GlobalProxy] [GP-002] Failed to acquire URL write lock: {e}");
-            "Failed to update proxy URL record: lock poisoned".to_string()
-        })?;
-        *url = effective_url.map(|s| s.to_string());
-    }
+    replace_clients(effective_url)?;
 
     log::info!(
         "[GlobalProxy] Updated: {}",
@@ -196,6 +199,21 @@ pub fn get() -> Client {
         .unwrap_or_else(|| {
             log::warn!("[GlobalProxy] [GP-004] Client not initialized, using fallback");
             build_client(None).unwrap_or_default()
+        })
+}
+
+/// 获取 OpenCode rolling 流式请求专用客户端。
+///
+/// 不设总请求超时（长时间活跃流可以持续超过 10 分钟），只用 read_timeout
+/// 检测静默卡死；连接和代理配置与全局客户端保持一致并随热更新同步。
+pub fn get_rolling_streaming() -> Client {
+    ROLLING_CLIENT
+        .get()
+        .and_then(|lock| lock.read().ok())
+        .map(|client| client.clone())
+        .unwrap_or_else(|| {
+            log::warn!("[GlobalProxy] [GP-004] Rolling streaming client not initialized, using fallback");
+            build_rolling_client(None).unwrap_or_default()
         })
 }
 
@@ -279,11 +297,9 @@ pub fn is_proxy_enabled() -> bool {
     get_current_proxy_url().is_some()
 }
 
-/// 两种客户端共用的参数
-fn base_builder() -> reqwest::ClientBuilder {
+fn transport_builder() -> reqwest::ClientBuilder {
     Client::builder()
-        .timeout(Duration::from_secs(600))
-        .connect_timeout(Duration::from_secs(30))
+        .connect_timeout(CONNECT_TIMEOUT)
         .pool_max_idle_per_host(10)
         .tcp_keepalive(Duration::from_secs(60))
         // 禁用 reqwest 自动解压：防止 reqwest 覆盖客户端原始 accept-encoding header。
@@ -292,6 +308,30 @@ fn base_builder() -> reqwest::ClientBuilder {
         .no_brotli()
         .no_deflate()
         .no_zstd()
+}
+
+/// 普通请求使用的客户端参数（保留总时限）。
+fn base_builder() -> reqwest::ClientBuilder {
+    transport_builder().timeout(GLOBAL_REQUEST_TIMEOUT)
+}
+
+/// rolling 流式请求使用的参数：无总超时，只有读空闲超时。
+fn rolling_builder() -> reqwest::ClientBuilder {
+    transport_builder().read_timeout(ROLLING_STREAM_READ_TIMEOUT)
+}
+
+#[cfg(test)]
+pub(crate) fn test_rolling_streaming_client(read_timeout: Duration) -> Client {
+    transport_builder()
+        .read_timeout(read_timeout)
+        .no_proxy()
+        .build()
+        .expect("build test rolling streaming client")
+}
+
+/// 构建 rolling 流式 HTTP 客户端
+fn build_rolling_client(proxy_url: Option<&str>) -> Result<Client, String> {
+    build_client_from(rolling_builder(), proxy_url)
 }
 
 /// 不跟随重定向的客户端，代理设置与全局客户端一致。带自定义凭据请求头（如 `x-dsh-auth-token`）
@@ -559,6 +599,55 @@ mod tests {
             .await
             .expect("direct client should reach the local server");
         assert_eq!(resp.status().as_u16(), 200);
+    }
+
+    fn spawn_streaming_server(chunks: Vec<(Duration, &'static str)>) -> String {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            let Ok((mut stream, _)) = listener.accept() else {
+                return;
+            };
+            let mut buf = [0u8; 2048];
+            let _ = stream.read(&mut buf);
+            let _ = stream.write_all(
+                b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n",
+            );
+            let _ = stream.flush();
+            for (delay, chunk) in chunks {
+                std::thread::sleep(delay);
+                if stream.write_all(chunk.as_bytes()).is_err() {
+                    return;
+                }
+                let _ = stream.flush();
+            }
+        });
+        format!("http://{addr}/stream")
+    }
+
+    #[tokio::test]
+    async fn test_rolling_streaming_client_allows_active_stream_longer_than_idle_window() {
+        let url = spawn_streaming_server(vec![
+            (Duration::from_millis(200), "a"),
+            (Duration::from_millis(200), "b"),
+            (Duration::from_millis(200), "c"),
+            (Duration::from_millis(200), "d"),
+        ]);
+        let client = test_rolling_streaming_client(Duration::from_millis(600));
+        let response = client.get(&url).send().await.unwrap();
+        assert_eq!(response.status().as_u16(), 200);
+        let body = response.bytes().await.expect("active stream should continue");
+        assert_eq!(&body[..], b"abcd");
+    }
+
+    #[tokio::test]
+    async fn test_rolling_streaming_client_aborts_silent_body_after_read_timeout() {
+        let url = spawn_streaming_server(vec![(Duration::from_millis(450), "late")]);
+        let client = test_rolling_streaming_client(Duration::from_millis(80));
+        let response = client.get(&url).send().await.unwrap();
+        assert_eq!(response.status().as_u16(), 200);
+        assert!(response.bytes().await.is_err());
     }
 
     #[test]

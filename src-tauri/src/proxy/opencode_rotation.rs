@@ -20,6 +20,8 @@ const COMMAND_CODE_CHAT_COMPLETIONS_URL: &str =
     "https://api.commandcode.ai/provider/v1/chat/completions";
 const ROLLING_USER_AGENT: &str = "cc-switch-opencode-rotation/1.0";
 const MAX_ERROR_TOKENS_CHARS: usize = 4096;
+const UPSTREAM_HEADER_TIMEOUT: Duration = Duration::from_secs(300);
+const UPSTREAM_ERROR_BODY_TIMEOUT: Duration = Duration::from_secs(30);
 
 struct UpstreamUrls {
     go: String,
@@ -118,7 +120,7 @@ pub async fn handle_rolling_chat_completions(request: axum::extract::Request) ->
             None,
         );
     };
-    let client = crate::proxy::http_client::get();
+    let client = crate::proxy::http_client::get_rolling_streaming();
     execute_rolling_chat(&client, &alias, &body, &headers).await
 }
 
@@ -183,17 +185,19 @@ where
                 });
             }
         };
-        let upstream_body = match build_upstream_body(body, &route.upstream_model_id) {
-            Ok(value) => value,
-            Err(message) => {
-                return error_response(
-                    StatusCode::BAD_REQUEST,
-                    "invalid_request_error",
-                    message,
-                    None,
-                )
-            }
-        };
+        let upstream_body =
+            match build_upstream_body(body, &route.upstream_model_id, route.omit_reasoning_effort)
+            {
+                Ok(value) => value,
+                Err(message) => {
+                    return error_response(
+                        StatusCode::BAD_REQUEST,
+                        "invalid_request_error",
+                        message,
+                        None,
+                    )
+                }
+            };
         let upstream_url = urls.for_provider(route.provider);
         let send_result = send_upstream_attempt(
             client,
@@ -213,7 +217,15 @@ where
                     return streaming_response(response, route.provider);
                 }
                 let upstream_headers = response.headers().clone();
-                let body_bytes = response.bytes().await.unwrap_or_default().to_vec();
+                let body_bytes = match tokio::time::timeout(
+                    UPSTREAM_ERROR_BODY_TIMEOUT,
+                    response.bytes(),
+                )
+                .await
+                {
+                    Ok(Ok(bytes)) => bytes.to_vec(),
+                    _ => Vec::new(),
+                };
                 let class = classify_upstream_error(
                     route.provider,
                     status,
@@ -282,7 +294,11 @@ where
         .unwrap_or_else(|| error_response(StatusCode::BAD_GATEWAY, "upstream_error", "No upstream attempt was made", None))
 }
 
-fn build_upstream_body(body: &Value, upstream_model_id: &str) -> Result<Value, String> {
+fn build_upstream_body(
+    body: &Value,
+    upstream_model_id: &str,
+    omit_reasoning_effort: bool,
+) -> Result<Value, String> {
     let mut rewritten = body.clone();
     let Some(object) = rewritten.as_object_mut() else {
         return Err("Request body must be a JSON object".to_string());
@@ -291,6 +307,10 @@ fn build_upstream_body(body: &Value, upstream_model_id: &str) -> Result<Value, S
         "model".to_string(),
         Value::String(upstream_model_id.to_string()),
     );
+    if omit_reasoning_effort {
+        object.remove("reasoning_effort");
+        object.remove("reasoningEffort");
+    }
     Ok(rewritten)
 }
 
@@ -432,7 +452,7 @@ async fn send_upstream_attempt(
     body: &Value,
     session: Option<&str>,
     accept: Option<&str>,
-) -> Result<reqwest::Response, reqwest::Error> {
+) -> Result<reqwest::Response, String> {
     let mut request = client
         .post(url)
         .bearer_auth(api_key.trim())
@@ -443,12 +463,23 @@ async fn send_upstream_attempt(
         )
         .header(header::USER_AGENT, ROLLING_USER_AGENT)
         .json(body);
-    if provider == ProviderId::OpencodeGo {
-        if let Some(session) = session.map(str::trim).filter(|value| !value.is_empty()) {
-            request = request.header("x-opencode-session", session);
+    if let Some(session) = session.map(str::trim).filter(|value| !value.is_empty()) {
+        match provider {
+            ProviderId::OpencodeGo => {
+                request = request.header("x-opencode-session", session);
+            }
+            ProviderId::CommandCode => {
+                request = request.header("CommandCode-Session-Id", session);
+            }
         }
     }
-    request.send().await
+    match tokio::time::timeout(UPSTREAM_HEADER_TIMEOUT, request.send()).await {
+        Ok(result) => result.map_err(|error| error.to_string()),
+        Err(_) => Err(format!(
+            "upstream response headers timed out after {}s",
+            UPSTREAM_HEADER_TIMEOUT.as_secs()
+        )),
+    }
 }
 
 fn streaming_response(response: reqwest::Response, provider: ProviderId) -> Response {
@@ -674,13 +705,28 @@ mod tests {
             "stream_options": {"include_usage": true},
             "tools": [{"type": "function", "function": {"name": "tool"}}]
         });
-        let rewritten = build_upstream_body(&body, "zai-org/GLM-5.3").unwrap();
+        let rewritten = build_upstream_body(&body, "zai-org/GLM-5.3", false).unwrap();
         assert_eq!(rewritten["model"], "zai-org/GLM-5.3");
         assert_eq!(rewritten["messages"], body["messages"]);
         assert_eq!(rewritten["stream"], true);
         assert_eq!(rewritten["stream_options"], body["stream_options"]);
         assert_eq!(rewritten["tools"], body["tools"]);
-        assert!(build_upstream_body(&json!([]), "x").is_err());
+        assert!(build_upstream_body(&json!([]), "x", false).is_err());
+
+        let reasoning_body = json!({
+            "model": "inkling-cmd",
+            "reasoning_effort": "high",
+            "reasoningEffort": "high",
+            "messages": []
+        });
+        let stripped =
+            build_upstream_body(&reasoning_body, "thinkingmachines/inkling", true).unwrap();
+        assert!(stripped.get("reasoning_effort").is_none());
+        assert!(stripped.get("reasoningEffort").is_none());
+        let preserved =
+            build_upstream_body(&reasoning_body, "deepseek/deepseek-v4.1-flash", false).unwrap();
+        assert_eq!(preserved["reasoning_effort"], "high");
+        assert_eq!(preserved["reasoningEffort"], "high");
     }
 
     #[test]
@@ -883,7 +929,7 @@ mod tests {
             ProviderId::CommandCode,
             "cmd_test_key",
             &json!({"model":"deepseek/deepseek-v4.1-flash","messages":[]}),
-            Some("should-not-be-sent"),
+            Some("ccsw-session-1"),
             None,
         )
         .await
@@ -902,6 +948,7 @@ mod tests {
         assert!(go_request.contains("user-agent: cc-switch-opencode-rotation/1.0"));
         let cmd_request = requests[1].to_ascii_lowercase();
         assert!(cmd_request.contains("authorization: bearer cmd_test_key"));
+        assert!(cmd_request.contains("commandcode-session-id: ccsw-session-1"));
         assert!(!cmd_request.contains("x-opencode-session"));
     }
 
@@ -935,7 +982,7 @@ mod tests {
                         provider: ProviderId::CommandCode,
                         upstream_model_id: "zai-org/GLM-5.3".to_string(),
                         reason: SelectionReason::Fallback,
-                        is_squeeze: false,
+                        is_squeeze: false, omit_reasoning_effort: false,
                     })
                 } else {
                     Ok(SelectedRoute {
@@ -943,7 +990,7 @@ mod tests {
                         provider: ProviderId::OpencodeGo,
                         upstream_model_id: "glm-5.3".to_string(),
                         reason: SelectionReason::AutoVolume,
-                        is_squeeze: false,
+                        is_squeeze: false, omit_reasoning_effort: false,
                     })
                 }
             },
@@ -995,7 +1042,7 @@ mod tests {
                     provider: ProviderId::OpencodeGo,
                     upstream_model_id: "glm-5.3".to_string(),
                     reason: SelectionReason::AutoVolume,
-                    is_squeeze: false,
+                    is_squeeze: false, omit_reasoning_effort: false,
                 })
             },
             |_provider| Ok("test-key".to_string()),
@@ -1039,7 +1086,7 @@ mod tests {
                     provider: ProviderId::OpencodeGo,
                     upstream_model_id: "glm-5.3".to_string(),
                     reason: SelectionReason::AutoVolume,
-                    is_squeeze: false,
+                    is_squeeze: false, omit_reasoning_effort: false,
                 })
             },
             |_provider| Ok("test-key".to_string()),

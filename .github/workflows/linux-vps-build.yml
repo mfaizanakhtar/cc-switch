@@ -43,6 +43,10 @@ jobs:
         run: 'cargo test --manifest-path src-tauri/Cargo.toml --release --lib services::opencode_api_rotation'
       - name: Test OpenCode API rotation proxy
         run: 'cargo test --manifest-path src-tauri/Cargo.toml --release --lib proxy::opencode_rotation'
+      - name: Test proxy HTTP clients
+        run: 'cargo test --manifest-path src-tauri/Cargo.toml --release --lib proxy::http_client'
+      - name: Test local CLI commands
+        run: 'cargo test --manifest-path src-tauri/Cargo.toml --release --lib local_cli'
       - name: Build frontend
         run: pnpm build:renderer
       - name: Test integrated rotation module

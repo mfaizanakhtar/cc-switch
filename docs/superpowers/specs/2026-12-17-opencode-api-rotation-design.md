@@ -18,8 +18,13 @@ and switches to a squeeze mode when every allowed provider is at or below its
 floor. OpenCode keeps using the same model alias while cc-switch swaps the
 provider, credentials, upstream model ID, and request session details.
 
-This feature is completely separate from cc-switch's existing Codex OAuth
+The feature is completely separate from cc-switch's existing Codex OAuth
 account rotation and `/v1/responses` routing.
+
+A persistent global **provider lock** (`auto`, `opencode-go`, or
+`command-code`) can override per-model routing when a single provider must be
+used; models without a mapping for the locked provider are hidden from routing
+and OpenCode sync until the lock is cleared or switched.
 
 ## Intent and Why
 
@@ -474,9 +479,12 @@ Code-only rows display `cmd-only`. Mode changes for shared rows take effect on
 the next request (subject to sticky/runtime reset rules) and sync to OpenCode if
 visibility/model settings change.
 
-Define `allowed_providers(model)` from the mode and, if active, the temporary
-global force-provider restriction. A provider is usable only if its key is
-valid/entitled. Missing/invalid/unentitled providers are skipped.
+Define `allowed_providers(model)` from the mode and, if active, the global
+`providerLock` restriction. A provider is usable only if its key is
+valid/entitled. Missing/invalid/unentitled providers are skipped. A provider
+lock is strict: it never falls back to the other provider and hides
+unsupported models from the OpenCode catalog/sync without deleting their
+per-model mode or visibility settings.
 
 ### Provider states and headroom
 
@@ -541,12 +549,17 @@ For a provider and its known quota windows:
 - **Pause/disable:** `/rolling/v1/models` may still list models; chat requests
   return a clear paused/disabled error and never call upstream. OpenCode config
   remains synced unless **Remove from OpenCode** is used.
-- **Temporary force-provider override:** Optional global manual control (Auto /
-  Force OpenCode Go / Force Command Code) with expiry, matching the existing
-  rotation UX. While active, it restricts allowed providers to the forced one
-  for models that support it; models without that provider return a clear error;
-  floor/squeeze/exhaustion logic still applies to the forced allowed set.
-- **Per-model modes** are the primary manual routing control; changing a mode
+- **Provider lock:** Persistent global control (Auto / OpenCode Go only /
+  Command Code only), stored as `providerLock` in `opencode-rotation.json`,
+  exposed in the API Rotation page and as
+  `cc-switch api-rotation provider lock set <auto|opencode-go|command-code>`.
+  While active it restricts allowed providers to the locked provider for every
+  model that supports it; other models return a clear unavailable error and
+  are excluded from `/rolling/v1/models` and OpenCode sync. Floor/squeeze/
+  exhaustion logic still applies to the locked provider and never falls back to
+  the other provider. Per-model modes and visibility remain stored for when
+  the lock is cleared to `auto`.
+- **Per-model modes** are the primary per-model routing control; changing a mode
   resets that model's sticky selection as needed on next request.
 
 ## Published Volumes and Combined Model Catalog
@@ -660,15 +673,28 @@ live-key verification.
      a non-empty client-provided `x-opencode-session`/native session header if
      present; otherwise derive a stable fingerprint from conversation prefix
      (system/first user messages, ignoring cache-control churn) using shared
-     helper logic; if no conversation content, generate a per-request id. Never
-     forward Go session headers to Command Code.
+     helper logic; if no conversation content, generate a per-request id.
+   - **Command Code:** send the same stable conversation session as
+     `CommandCode-Session-Id` (accepted by Command Code and required for
+     GOAT/Pro/Max requests starting 2026-12-23). Never leak Go headers to
+     Command Code or Command Code headers to Go.
+   - **Command Code reasoning variants:** OpenCode synthesizes generic
+     `low`/`medium`/`high` variants when a reasoning model has no declared
+     controls, then sends `reasoning_effort`. Command Code rejects that field
+     for several Command Code-only model families (e.g. Inkling and GLM-5.3
+     FlashX). For models without configured variants, declare
+     `capabilities.reasoning.supported=true` (no controls) in synced OpenCode
+     config so no synthetic variants are generated; also omit
+     `reasoning_effort`/`reasoningEffort` on Command Code upstream requests for
+     models without configured variants or Command Code-only routes. Keep
+     configured shared-model variants intact.
    - Strip client credentials/headers that belong to the local proxy before
      forwarding; do not leak Go headers to Command Code or vice versa.
 4. Commit/stream upstream response:
    - Stream SSE bytes immediately without buffering; preserve content type and
      status semantics; pass through non-stream JSON as received.
    - Do not mutate model IDs/tool payloads/reasoning fields beyond the request
-     model rewrite.
+     model rewrite and the Command Code compatibility rule above.
 5. Pre-stream failure policy:
    - Retry/fail over once to the other allowed provider only if the first
      attempt fails before any response body/output has been committed to the
@@ -695,11 +721,20 @@ live-key verification.
 
 ### Timeouts and streaming
 
-- Reuse existing proxy HTTP client patterns/timeouts where practical. Connect
-  and first-byte handling must allow failover before committing; streaming
-  responses must not have a short total-duration timeout that kills long model
-  responses. Ensure SSE flushing works through the existing manual hyper/axum
-  server loop.
+- Use a dedicated pooled rolling HTTP client that preserves global proxy
+  configuration and hot updates, 30s connect timeout, loopback protections,
+  and the existing 600s total deadline for unrelated clients, but has **no
+  total request deadline** and a 300s read-idle timeout for streaming bodies.
+  Long active streaming responses survive past 600s as long as bytes continue
+  to arrive within the idle window; a silent body aborts/fails instead of
+  hanging for an hour.
+- Bound waiting for upstream response headers (300s) and non-success error-body
+  collection (30s). Never replay a response after downstream commitment; the
+  existing pre-stream failover path remains bounded to at most one backup
+  attempt.
+- Command Code's known silent-200 DeepSeek stall is upstream behavior; the
+  idle timeout bounds its impact, and active stream throughput remains
+  unbuffered.
 
 ## OpenCode Provider Sync
 
@@ -709,7 +744,11 @@ live-key verification.
   existing OpenAI-compatible provider config and model map for visible catalog
   aliases. Model display names include route-only provider tags; include known
   capabilities/context metadata from the catalog snapshot where available,
-  matching existing provider config conventions.
+  matching existing provider config conventions. Models without configured
+  reasoning variants get `capabilities.reasoning: {supported: true}` with no
+  variant controls so OpenCode does not synthesize unsupported generic variants.
+  When `providerLock` is active, omit models lacking that provider's model ID
+  (and keep the existing visibility filter).
 - Preserve comments and all unrelated config, including existing
   `cc-switch-chatgpt`, other providers, plugins, permissions, MCP, and top-level
   default `model`/instructions. Write only the `cc-switch-rolling` entry in the
@@ -818,6 +857,7 @@ cc-switch api-rotation key clear <opencode-go|command-code>
 cc-switch api-rotation key test <opencode-go|command-code>
 cc-switch api-rotation floor set <opencode-go|command-code> <five-hour|weekly|monthly> <percent>
 cc-switch api-rotation priority set <opencode-go|command-code> [<opencode-go|command-code>]
+cc-switch api-rotation provider lock set <auto|opencode-go|command-code>
 cc-switch api-rotation volume list
 cc-switch api-rotation volume set <opencode-go|command-code> <alias> <monthly-usd>
 cc-switch api-rotation volume reset <opencode-go|command-code> <alias>

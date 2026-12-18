@@ -1677,6 +1677,7 @@ pub fn run() {
             commands::opencode_rotation_test_key,
             commands::opencode_rotation_set_floor,
             commands::opencode_rotation_set_provider_order,
+            commands::opencode_rotation_set_provider_lock,
             commands::opencode_rotation_set_model_mode,
             commands::opencode_rotation_set_model_visible,
             commands::opencode_rotation_set_model_volume,

@@ -280,6 +280,17 @@ impl ModelRouteConfig {
         }
     }
 
+    pub fn supports_provider(&self, provider: ProviderId) -> bool {
+        match provider {
+            ProviderId::OpencodeGo => self.go_model_id().is_some(),
+            ProviderId::CommandCode => self.cmd_model_id().is_some(),
+        }
+    }
+
+    pub fn is_command_code_only(&self) -> bool {
+        self.cmd_model_id().is_some() && self.go_model_id().is_none()
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         if self.alias.trim().is_empty() {
             return Err("Model alias cannot be empty".to_string());
@@ -368,6 +379,7 @@ pub struct RotationConfig {
     pub sync_to_opencode: bool,
     pub poll_seconds: u64,
     pub provider_order: Vec<ProviderId>,
+    pub provider_lock: Option<ProviderId>,
     pub providers: ProviderSettingsMap,
     pub models: Vec<ModelRouteConfig>,
 }
@@ -381,6 +393,7 @@ impl Default for RotationConfig {
             sync_to_opencode: true,
             poll_seconds: DEFAULT_POLL_SECONDS,
             provider_order: vec![ProviderId::OpencodeGo, ProviderId::CommandCode],
+            provider_lock: None,
             providers: ProviderSettingsMap::default(),
             models: crate::services::opencode_api_rotation::store::builtin_models(),
         }
@@ -419,6 +432,18 @@ impl RotationConfig {
         }
         if !self.models.iter().any(|model| model.visible) {
             return Err("At least one model must remain visible for OpenCode sync".to_string());
+        }
+        if let Some(provider) = self.provider_lock {
+            if !self
+                .models
+                .iter()
+                .any(|model| model.visible && model.supports_provider(provider))
+            {
+                return Err(format!(
+                    "At least one visible model must support {} while provider lock is active",
+                    provider.label()
+                ));
+            }
         }
         Ok(())
     }
@@ -672,6 +697,8 @@ pub struct RotationStatus {
     pub proxy_running: bool,
     pub poll_seconds: u64,
     pub provider_order: Vec<ProviderId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider_lock: Option<ProviderId>,
     pub providers: Vec<ProviderStatus>,
     pub models: Vec<ModelStatus>,
     pub opencode_sync: OpenCodeSyncInfo,

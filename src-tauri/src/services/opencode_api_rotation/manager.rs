@@ -71,6 +71,9 @@ pub struct SelectedRoute {
     pub upstream_model_id: String,
     pub reason: SelectionReason,
     pub is_squeeze: bool,
+    /// Command Code rejects OpenCode's `reasoning_effort` extension on model
+    /// families without known reasoning variants; omit it for those routes.
+    pub omit_reasoning_effort: bool,
 }
 
 pub struct RotationManager {
@@ -270,13 +273,27 @@ impl RotationManager {
             })
             .collect();
 
+        let summary_providers: Vec<&EffectiveProvider> = effective
+            .values()
+            .filter(|provider| {
+                self.config
+                    .provider_lock
+                    .is_none_or(|locked| provider.id == locked)
+            })
+            .collect();
         let summary_state = if !self.config.enabled {
             RotationSummaryState::Disabled
         } else if self.config.paused {
             RotationSummaryState::Paused
-        } else if effective.values().any(|provider| provider.normal_eligible) {
+        } else if summary_providers
+            .iter()
+            .any(|provider| provider.normal_eligible)
+        {
             RotationSummaryState::Active
-        } else if effective.values().any(|provider| provider.squeeze_eligible) {
+        } else if summary_providers
+            .iter()
+            .any(|provider| provider.squeeze_eligible)
+        {
             RotationSummaryState::Squeeze
         } else {
             RotationSummaryState::Exhausted
@@ -306,6 +323,7 @@ impl RotationManager {
             proxy_running: false,
             poll_seconds: self.config.poll_seconds,
             provider_order: self.config.provider_order.clone(),
+            provider_lock: self.config.provider_lock,
             providers,
             models,
             opencode_sync: OpenCodeSyncInfo {
@@ -440,6 +458,15 @@ impl RotationManager {
         }
         self.mutate_config(|config| {
             config.provider_order = order;
+            Ok(())
+        })?;
+        self.sticky_selection.clear();
+        Ok(())
+    }
+
+    pub fn set_provider_lock(&mut self, provider: Option<ProviderId>) -> Result<(), String> {
+        self.mutate_config(|config| {
+            config.provider_lock = provider;
             Ok(())
         })?;
         self.sticky_selection.clear();
@@ -804,12 +831,18 @@ impl RotationManager {
                 if previous.is_some_and(|previous| previous != result.provider) {
                     self.last_switch_at = Some(now);
                 }
+                let omit_reasoning_effort = result.provider == ProviderId::CommandCode
+                    && self
+                        .config
+                        .model(alias)
+                        .is_some_and(|model| model.variants.is_none() || model.is_command_code_only());
                 Ok(SelectedRoute {
                     alias: alias.to_string(),
                     provider: result.provider,
                     upstream_model_id: result.upstream_model_id,
                     reason: result.reason,
                     is_squeeze: result.is_squeeze,
+                    omit_reasoning_effort,
                 })
             }
             Err(error) => Err(map_selection_error(error)),
@@ -1020,6 +1053,61 @@ mod tests {
         assert!(matches!(go_only, RouteError::NoUsableProvider(_)));
         let unknown = manager.resolve_route("nope", &[], 1_003).unwrap_err();
         assert!(matches!(unknown, RouteError::UnknownModel(_)));
+    }
+
+    #[test]
+    fn provider_lock_persists_and_forces_single_provider_without_switching() {
+        let (dir, mut manager) = setup_manager(None, false);
+        manager.apply_quota_success(
+            ProviderId::OpencodeGo,
+            valid_snapshot(10.0, Some(60_000)),
+            1_000,
+        );
+        manager.apply_quota_success(
+            ProviderId::CommandCode,
+            valid_snapshot(10.0, Some(60_000)),
+            1_000,
+        );
+
+        manager
+            .set_provider_lock(Some(ProviderId::CommandCode))
+            .unwrap();
+        let saved = RotationStore::new_in(dir.path()).load_config().unwrap();
+        assert_eq!(saved.provider_lock, Some(ProviderId::CommandCode));
+        let route = manager.resolve_route("glm-5.3", &[], 1_000).unwrap();
+        assert_eq!(route.provider, ProviderId::CommandCode);
+        assert_eq!(route.reason, SelectionReason::OnlyProvider);
+        assert!(!route.omit_reasoning_effort);
+        let cmd_only = manager
+            .resolve_route("glm-5.3-flashx-cmd", &[], 1_000)
+            .unwrap();
+        assert!(cmd_only.omit_reasoning_effort);
+        let unsupported = manager
+            .resolve_route("longcat-2.5-go", &[], 1_001)
+            .unwrap_err();
+        assert!(matches!(unsupported, RouteError::NoUsableProvider(_)));
+
+        manager
+            .set_provider_lock(Some(ProviderId::OpencodeGo))
+            .unwrap();
+        let go_route = manager.resolve_route("glm-5.3", &[], 1_002).unwrap();
+        assert_eq!(go_route.provider, ProviderId::OpencodeGo);
+        let cmd_unsupported = manager
+            .resolve_route("glm-5.3-flashx-cmd", &[], 1_003)
+            .unwrap_err();
+        assert!(matches!(cmd_unsupported, RouteError::NoUsableProvider(_)));
+        assert_eq!(
+            manager.status(1_004).provider_lock,
+            Some(ProviderId::OpencodeGo)
+        );
+
+        manager.set_provider_lock(None).unwrap();
+        assert_eq!(manager.status(1_005).provider_lock, None);
+        assert!(RotationStore::new_in(dir.path())
+            .load_config()
+            .unwrap()
+            .provider_lock
+            .is_none());
     }
 
     #[test]

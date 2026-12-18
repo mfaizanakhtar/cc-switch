@@ -340,12 +340,21 @@ pub fn select_route(
         )));
     }
     let mode = model.mode;
+    let provider_lock = ctx.config.provider_lock;
     let mut allowed = allowed_providers(model, mode);
+    if let Some(locked) = provider_lock {
+        allowed.retain(|provider| *provider == locked);
+    }
     allowed.retain(|provider| !excluded.contains(provider));
     if allowed.is_empty() {
-        return Err(SelectionError::NoUsableProvider(format!(
-            "No usable provider is available for model '{alias}'."
-        )));
+        let message = match provider_lock {
+            Some(locked) if !model.supports_provider(locked) => format!(
+                "Model '{alias}' is unavailable while provider lock is set to {}.",
+                locked.label()
+            ),
+            _ => format!("No usable provider is available for model '{alias}'."),
+        };
+        return Err(SelectionError::NoUsableProvider(message));
     }
 
     let normal: Vec<ProviderId> = allowed
@@ -424,9 +433,12 @@ pub fn select_route(
 
     if normal.len() == 1 {
         let chosen = normal[0];
-        let only_provider = model.route_only_provider().is_some() || mode.is_only();
+        let only_provider =
+            ctx.config.provider_lock.is_some() || model.route_only_provider().is_some() || mode.is_only();
         let preferred = preferred_for_model(model, mode);
-        let (reason, preferred_provider) = if only_provider {
+        let (reason, preferred_provider) = if ctx.config.provider_lock.is_some() {
+            (SelectionReason::OnlyProvider, Some(chosen))
+        } else if only_provider {
             (SelectionReason::OnlyProvider, preferred)
         } else if let Some(preferred_provider) = preferred {
             if chosen == preferred_provider {
@@ -701,6 +713,62 @@ mod tests {
         let equal_cmd = effective_for(ProviderId::CommandCode, true, true, Some(40.0), Some(45.0), true, None, None);
         let result = select_with(&reversed, equal_go, equal_cmd, &sticky, "deepseek-v4.1-flash", &[]).unwrap();
         assert_eq!(result.provider, ProviderId::CommandCode);
+    }
+
+    #[test]
+    fn provider_lock_forces_single_provider_and_blocks_unsupported_models() {
+        let mut config = config_with_model("glm-5.3", RouteMode::Auto, Some(60.0), Some(200.0));
+        config.provider_lock = Some(ProviderId::OpencodeGo);
+        let sticky = no_sticky();
+        let result = select_with(&config, normal_go(), normal_cmd(), &sticky, "glm-5.3", &[]).unwrap();
+        assert_eq!(result.provider, ProviderId::OpencodeGo);
+        assert_eq!(result.reason, SelectionReason::OnlyProvider);
+        assert_eq!(result.preferred_provider, Some(ProviderId::OpencodeGo));
+
+        // Excluding the locked provider must not fall back to the other provider.
+        let error = select_with(
+            &config,
+            normal_go(),
+            normal_cmd(),
+            &sticky,
+            "glm-5.3",
+            &[ProviderId::OpencodeGo],
+        )
+        .unwrap_err();
+        assert!(matches!(error, SelectionError::NoUsableProvider(_)));
+
+        // Command Code-only models are unavailable under an OpenCode Go lock.
+        let mut cmd_config =
+            config_with_model("glm-5.2-cmd", RouteMode::CmdOnly, None, Some(20.0));
+        cmd_config.provider_lock = Some(ProviderId::OpencodeGo);
+        let error = select_with(
+            &cmd_config,
+            normal_go(),
+            normal_cmd(),
+            &sticky,
+            "glm-5.2-cmd",
+            &[],
+        )
+        .unwrap_err();
+        let SelectionError::NoUsableProvider(message) = error else {
+            panic!("expected NoUsableProvider");
+        };
+        assert!(message.contains("provider lock"));
+        assert!(message.contains("OpenCode Go"));
+
+        let mut cmd_lock = config_with_model("glm-5.3", RouteMode::Auto, Some(200.0), Some(60.0));
+        cmd_lock.provider_lock = Some(ProviderId::CommandCode);
+        let result = select_with(
+            &cmd_lock,
+            normal_go(),
+            normal_cmd(),
+            &sticky,
+            "glm-5.3",
+            &[],
+        )
+        .unwrap();
+        assert_eq!(result.provider, ProviderId::CommandCode);
+        assert_eq!(result.reason, SelectionReason::OnlyProvider);
     }
 
     #[test]

@@ -684,7 +684,8 @@ live-key verification.
      for several Command Code-only model families (e.g. Inkling and GLM-5.3
      FlashX). For models without configured variants, declare
      `capabilities.reasoning.supported=true` (no controls) in synced OpenCode
-     config so no synthetic variants are generated; also omit
+     config to avoid synthetic variants where supported; OpenCode 2.3.0 may
+     still synthesize generic variants, so also omit
      `reasoning_effort`/`reasoningEffort` on Command Code upstream requests for
      models without configured variants or Command Code-only routes. Keep
      configured shared-model variants intact.
@@ -746,9 +747,10 @@ live-key verification.
   capabilities/context metadata from the catalog snapshot where available,
   matching existing provider config conventions. Models without configured
   reasoning variants get `capabilities.reasoning: {supported: true}` with no
-  variant controls so OpenCode does not synthesize unsupported generic variants.
-  When `providerLock` is active, omit models lacking that provider's model ID
-  (and keep the existing visibility filter).
+  variant controls; OpenCode 2.3.0 may still synthesize generic variants, which
+  the proxy covers by omitting `reasoning_effort` on Command Code routes for
+  those models. When `providerLock` is active, omit models lacking that
+  provider's model ID (and keep the existing visibility filter).
 - Preserve comments and all unrelated config, including existing
   `cc-switch-chatgpt`, other providers, plugins, permissions, MCP, and top-level
   default `model`/instructions. Write only the `cc-switch-rolling` entry in the
